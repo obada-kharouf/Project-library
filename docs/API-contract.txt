@@ -1,0 +1,216 @@
+Library API contract
+Base URL http://127.0.0.1:8000/api/v1
+Send Accept: application/json and Content-Type: application/json. Protected endpoints require Authorization: Bearer TOKEN.
+Money is returned as decimal strings. IDs and quantities are integers. Nullable timestamps may be null. Dates use YYYY-MM-DD; timestamps use server serialization. Server timezone is configured in config/app.php.
+User: id,name,email(nullable),phone(nullable for legacy users),role,email_verified_at,created_at,updated_at. Password and remember_token hidden.
+Category: id,name,created_at,updated_at.
+Book: id,category_id,title,author,quantity,price,description,created_at,updated_at; category object when loaded.
+Order: id,user_id,status,payment_status,location,payment_method,payment_reference,total,shipped_at,received_at,created_at,updated_at. items when loaded.
+OrderItem: id,order_id,book_id,quantity,price,due_date,returned_at; book when loaded.
+Notification: id,user_id,event_key,created_at,data object. new_order data: type,order_id. due_reminder data: type,order_id,book_id,title,due_date,days_remaining.
+Pagination: {current_page,data:[],first_page_url,from,last_page,last_page_url,links,next_page_url,path,per_page,prev_page_url,to,total}. Use page query parameter.
+Validation 422 example: {"message":"...","errors":{"phone":["..."]}}. Other errors: {"message":"..."} (debug mode may include diagnostic fields). 401 unauthenticated,403 denied,404 missing,405 method,409 transition/stock,429 throttled. 204 has no response body. Successful list/single/read/update 200; creates 201.
+
+Register borrower | POST {{base_url}}/auth/register
+All fields required. Name max255, international phone +8..15 digits unique after normalization; password 8..72 chars. Returns {user,token}. 429 after 10 requests/min/IP. Repeat registration returns 422. Success 201. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: {
+  "name": "borrower",
+  "phone": "{{borrower_phone}}",
+  "password": "{{borrower_password}}"
+}
+
+Register other | POST {{base_url}}/auth/register
+All fields required. Name max255, international phone +8..15 digits unique after normalization; password 8..72 chars. Returns {user,token}. 429 after 10 requests/min/IP. Repeat registration returns 422. Success 201. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: {
+  "name": "other",
+  "phone": "{{other_phone}}",
+  "password": "{{other_password}}"
+}
+
+Login owner | POST {{base_url}}/auth/login
+Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: {
+  "phone": "{{owner_phone}}",
+  "password": "{{owner_password}}"
+}
+
+Login borrower | POST {{base_url}}/auth/login
+Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: {
+  "phone": "{{borrower_phone}}",
+  "password": "{{borrower_password}}"
+}
+
+Login other | POST {{base_url}}/auth/login
+Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: {
+  "phone": "{{other_phone}}",
+  "password": "{{other_password}}"
+}
+
+Profile | GET {{base_url}}/me
+Returns User. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Update profile | PATCH {{base_url}}/me
+Optional name max255 and international unique phone. Supplied fields cannot be empty. Returns User. Role is ignored. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: {
+  "name": "Mobile Reader"
+}
+
+Create category | POST {{base_url}}/categories
+Required unique name max255. Returns Category. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: {
+  "name": "Mobile {{$timestamp}}"
+}
+
+Categories | GET {{base_url}}/categories?search=&page=1
+Optional search max255. Returns paginated Category, 50/page. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: No JSON body
+
+Add book | POST {{base_url}}/books
+All required. title/author max255, existing category, integer quantity 0..1000000, price 0..9999999999.99 max2 decimals, description max10000. Returns Book with category. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: {
+  "title": "Mobile book",
+  "author": "Author",
+  "category_id": "{{category_id}}",
+  "quantity": 3,
+  "price": "12.50",
+  "description": "Sample"
+}
+
+Available books | GET {{base_url}}/books?category_id={{category_id}}&search=&page=1
+Optional existing category_id and search max255 (title OR author). quantity>0. Paginated Book with category, 50/page. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: No JSON body
+
+Book details | GET {{base_url}}/books/{{book_id}}
+Returns Book with category, including zero-stock books. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: public
+Request: No JSON body
+
+Create order | POST {{base_url}}/orders
+Required location max255, payment_method cash|transfer; payment_reference required for transfer max255. items list 1..50, distinct existing book_id, integer quantity 1..10000, due_date YYYY-MM-DD after server today. Stock validated. Price/total computed server-side. Returns Order with items.book. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: {
+  "location": "Campus",
+  "payment_method": "cash",
+  "items": [
+    {
+      "book_id": "{{book_id}}",
+      "quantity": 1,
+      "due_date": "{{due_date}}"
+    }
+  ]
+}
+
+My orders | GET {{base_url}}/orders?page=1
+Paginated own Order with items.book, 30/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+All orders | GET {{base_url}}/orders?page=1
+Paginated all Order with items.book, 30/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: No JSON body
+
+Order details | GET {{base_url}}/orders/{{order_id}}
+Owner or owning borrower. Returns Order with items.book. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Ship | PATCH {{base_url}}/orders/{{order_id}}/status
+Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: {
+  "status": "shipped"
+}
+
+Payment | PATCH {{base_url}}/orders/{{order_id}}/payment
+Required paid|unpaid. Returns Order without items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: {
+  "payment_status": "paid"
+}
+
+Receive | PATCH {{base_url}}/orders/{{order_id}}/status
+Owning borrower or owner confirms shipped order. Conflict 409. Returns Order without items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: {
+  "status": "received"
+}
+
+Return | POST {{base_url}}/orders/{{order_id}}/items/{{item_id}}/return
+No body. Requires received order (409 otherwise), item must belong to order (404). Returns OrderItem. Repeated return does not add stock again. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: No JSON body
+
+Archive | GET {{base_url}}/me/archive?page=1
+Paginated own shipped OrderItem with book, 50/page, including returned items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Favorite | PUT {{base_url}}/favorites/{{book_id}}
+No body. Idempotent. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Favorites | GET {{base_url}}/favorites?page=1
+Paginated Book with category, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Remove favorite | DELETE {{base_url}}/favorites/{{book_id}}
+No body. Idempotent. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Notifications borrower | GET {{base_url}}/notifications?page=1
+Paginated own Notification, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Notifications owner | GET {{base_url}}/notifications?page=1
+Paginated own Notification, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: No JSON body
+
+Report orders | GET {{base_url}}/reports/orders?from={{from}}&to={{to}}
+Both dates required YYYY-MM-DD, to>=from, inclusive days in server timezone. Returns {from,to,total,by_status:{preparing,shipped,received}} or {from,to,copies}. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: No JSON body
+
+Report borrowed-books | GET {{base_url}}/reports/borrowed-books?from={{from}}&to={{to}}
+Both dates required YYYY-MM-DD, to>=from, inclusive days in server timezone. Returns {from,to,total,by_status:{preparing,shipped,received}} or {from,to,copies}. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: No JSON body
+
+Other borrower forbidden | GET {{base_url}}/orders/{{order_id}}
+Negative authorization check. Success 403. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{other_token}}
+Request: No JSON body
+
+Logout borrower | POST {{base_url}}/auth/logout
+Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{borrower_token}}
+Request: No JSON body
+
+Logout other | POST {{base_url}}/auth/logout
+Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{other_token}}
+Request: No JSON body
+
+Logout owner | POST {{base_url}}/auth/logout
+Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Authorization: {{owner_token}}
+Request: No JSON body
