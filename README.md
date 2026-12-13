@@ -2,12 +2,24 @@
 
 تطبيق Laravel 12 مع MariaDB وواجهة ويب متجاوبة للمستعير ولوحة لصاحب المكتبة. الرابط المحلي بعد التشغيل هو http://127.0.0.1:8000 والـAPI تحت `/api/v1`. تعرض الواجهة العربية والإنكليزية حسب اختيار المستخدم. اختبر الهاتف على الشبكة المحلية عبر عنوان الحاسوب، أو افتح أدوات المطور لاختيار حجم شاشة هاتف.
 
-## التشغيل
+## إعداد قاعدة المكتبة على XAMPP
 
-من PowerShell داخل المشروع، شغّل MariaDB في XAMPP. عند التثبيت من نسخة جديدة شغّل `composer install`، وانسخ `.env.example` إلى `.env` ثم شغّل `php artisan key:generate`. اختر `DB_CONNECTION=mariadb` و`DB_DATABASE=project_library`، واضبط المضيف والمنفذ وبيانات الدخول حسب خادمك. أنشئ قاعدة فارغة بهذا الاسم عند التثبيت الجديد. لتشغيل المشروع الحالي استخدم إعداداته الموجودة.
+شغّل MySQL من لوحة XAMPP لتشغيل MariaDB. لعرض القاعدة في phpMyAdmin شغّل Apache أيضاً. من PowerShell داخل المشروع نفّذ الأوامر التالية.
 
 ```powershell
-php artisan migrate
+composer install
+php artisan config:clear
+php artisan library:setup-xampp
+```
+
+يتصل أمر الإعداد بالخادم المحلي `127.0.0.1` على المنفذ `3306` افتراضياً. يستخدم بيانات دخول MariaDB من ملف `.env` أو حساب XAMPP الافتراضي `root` بكلمة مرور فارغة عند عدم تخصيصها. إذا كان الحساب محمياً اضبط `DB_USERNAME` و`DB_PASSWORD` في الملف المحلي قبل التشغيل. لإنشاء الملف يدوياً عند غيابه استخدم `Copy-Item .env.example .env` مرة واحدة فقط.
+
+ينشئ الأمر قاعدة `project_library` إذا كانت مفقودة، ويطبق ترحيلات Laravel المعلقة فقط. يحافظ على مفتاح التطبيق الموجود ويحفظ نسخة احتياطية محلية من `.env` قبل تغييره. لا ينقل سجلات SQLite إلى MariaDB. لتحديث مشروع مرتبط بقاعدة أخرى راجع إعداداته قبل تشغيل هذا الأمر المخصص لـ XAMPP.
+
+عند ظهور `Ready: project_library` افتح [phpMyAdmin](http://localhost/phpmyadmin/) وحدّث قائمة القواعد. وسّع `project_library` ثم اختر جدول `books` أو `orders`. لمراجعة الترحيلات وتشغيل الخادم استخدم الأمرين التاليين.
+
+```powershell
+php artisan migrate:status
 php artisan serve
 ```
 
