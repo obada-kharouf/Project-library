@@ -1,0 +1,11 @@
+{
+    "Invalid credentials.": "رقم الموبايل أو كلمة المرور غير صحيحة.",
+    "All due dates must be after the shipping date.": "يجب أن تكون جميع مواعيد الإرجاع بعد يوم الشحن. على المستعير تعديل الموعد قبل الشحن.",
+    "Only preparing orders can be rescheduled.": "يمكن تعديل موعد الإرجاع فقط عندما يكون الطلب قيد التحضير.",
+    "Insufficient stock.": "عدد النسخ المتاحة غير كافٍ.",
+    "Invalid transition.": "لا يمكن نقل الطلب إلى هذه الحالة.",
+    "Ship the order first.": "يجب شحن الطلب أولاً.",
+    "Confirm delivery first.": "يجب تأكيد الاستلام أولاً.",
+    "(and :count more error)": "(وخطأ آخر)",
+    "(and :count more errors)": "(وأخطاء أخرى عددها :count)"
+}

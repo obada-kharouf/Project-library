@@ -6,6 +6,7 @@ use App\Models\Book;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
+use App\Support\DueReminder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -44,7 +45,7 @@ class OrderController extends Controller
             foreach ($data['items'] as $line) {
                 $book = $books->get($line['book_id']);
                 if (! $book || $book->quantity < $line['quantity']) {
-                    throw ValidationException::withMessages(['items' => 'Insufficient stock.']);
+                    throw ValidationException::withMessages(['items' => __('Insufficient stock.')]);
                 }
                 $line['price'] = $book->price;
                 $cents += (int) str_replace('.', '', $book->price) * $line['quantity'];
@@ -74,23 +75,45 @@ class OrderController extends Controller
                 return $order;
             }
             if ($target === 'shipped') {
-                abort_unless($order->status === 'preparing', 409, 'Invalid transition.');
+                abort_unless($order->status === 'preparing', 409, __('Invalid transition.'));
                 $items = $order->items()->orderBy('book_id')->get();
                 $books = Book::whereKey($items->pluck('book_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $shippedAt = now();
+                abort_if(
+                    $items->contains(fn (OrderItem $item) => $item->due_date <= $shippedAt->toDateString()),
+                    409,
+                    __('All due dates must be after the shipping date.')
+                );
                 foreach ($items as $item) {
                     $book = $books[$item->book_id];
-                    abort_if($book->quantity < $item->quantity, 409, 'Insufficient stock.');
+                    abort_if($book->quantity < $item->quantity, 409, __('Insufficient stock.'));
                     $book->decrement('quantity', $item->quantity);
+                    DueReminder::onShipment($item, $order->user_id, $book->title, $shippedAt);
                 }
-                $order->shipped_at = now();
+                $order->shipped_at = $shippedAt;
             } else {
-                abort_unless($order->status === 'shipped', 409, 'Ship the order first.');
+                abort_unless($order->status === 'shipped', 409, __('Ship the order first.'));
                 $order->received_at = now();
             }
             $order->status = $target;
             $order->save();
 
             return $order;
+        }, 3);
+    }
+
+    public function dueDate(Request $request, Order $order, int $item)
+    {
+        $this->authorizeView($request, $order);
+        $data = $request->validate(['due_date' => 'required|date_format:Y-m-d|after:today']);
+
+        return DB::transaction(function () use ($order, $item, $data) {
+            $order = Order::lockForUpdate()->findOrFail($order->id);
+            abort_unless($order->status === 'preparing', 409, __('Only preparing orders can be rescheduled.'));
+            $line = $order->items()->whereKey($item)->lockForUpdate()->firstOrFail();
+            $line->update($data);
+
+            return $line;
         }, 3);
     }
 
@@ -113,7 +136,7 @@ class OrderController extends Controller
         return DB::transaction(function () use ($order, $item) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
             $line = $order->items()->whereKey($item)->lockForUpdate()->firstOrFail();
-            abort_unless($order->status === 'received', 409, 'Confirm delivery first.');
+            abort_unless($order->status === 'received', 409, __('Confirm delivery first.'));
             if (! $line->returned_at) {
                 Book::whereKey($line->book_id)->increment('quantity', $line->quantity);
                 $line->returned_at = now();

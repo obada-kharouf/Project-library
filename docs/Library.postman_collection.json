@@ -740,6 +740,64 @@
       ]
     },
     {
+      "name": "Reschedule return before shipping",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/orders/{{order_id}}/items/{{item_id}}/due-date",
+        "description": "Owning borrower only. Update the return date of one item while preparing. Supply a future YYYY-MM-DD. Returns OrderItem. Errors 401, 403, 404, 409 after shipping, 422 invalid date.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{borrower_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"due_date\": \"{{new_due_date}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('new_due_date', new Date(Date.now()+8*86400000).toISOString().slice(0,10));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Due date updated', () => pm.expect(pm.response.json().due_date).to.equal(pm.variables.get('new_due_date')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Ship",
       "request": {
         "method": "PATCH",
@@ -754,7 +812,7 @@
           }
         ],
         "url": "{{base_url}}/orders/{{order_id}}/status",
-        "description": "Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
+        "description": "Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409 for invalid transition, insufficient stock or any return date on or before the shipping day. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
         "auth": {
           "type": "bearer",
           "bearer": [

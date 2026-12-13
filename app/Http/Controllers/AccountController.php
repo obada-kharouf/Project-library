@@ -30,7 +30,7 @@ class AccountController extends Controller
         $data = $request->validate(['phone' => ['required', 'string', Phone::RULE], 'password' => 'required|string|max:72']);
         $user = User::where('phone', $data['phone'])->first();
         if (! $user || ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages(['phone' => 'Invalid credentials.']);
+            throw ValidationException::withMessages(['phone' => __('Invalid credentials.')]);
         }
 
         return ['user' => $user, 'token' => $user->createToken('mobile')->plainTextToken];

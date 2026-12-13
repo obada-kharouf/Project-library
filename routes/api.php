@@ -25,6 +25,7 @@ Route::prefix('v1')->group(function () {
         Route::get('me/archive', [OrderController::class, 'archive']);
         Route::get('notifications', [LibraryController::class, 'notifications']);
         Route::middleware('can:borrower')->group(function () {
+            Route::patch('orders/{order}/items/{item}/due-date', [OrderController::class, 'dueDate'])->whereNumber('item');
             Route::get('favorites', [LibraryController::class, 'favorites']);
             Route::match(['put', 'delete'], 'favorites/{book}', [LibraryController::class, 'favorite']);
         });

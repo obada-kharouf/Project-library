@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Middleware\SetApiLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,8 +16,25 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->prepend(SetApiLocale::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {
+            if ($request->is('api/*') && app()->isLocale('ar') && $response instanceof JsonResponse) {
+                $message = match ($response->getStatusCode()) {
+                    401 => 'يرجى تسجيل الدخول أولاً.',
+                    403 => 'ليس لديك صلاحية تنفيذ هذه العملية.',
+                    404 => 'العنصر المطلوب غير موجود.',
+                    405 => 'طريقة الطلب غير مسموحة.',
+                    429 => 'محاولات كثيرة. يرجى الانتظار ثم المحاولة مجدداً.',
+                    default => null,
+                };
+                if ($message !== null) {
+                    $response->setData(['message' => $message]);
+                }
+            }
+
+            return $response;
+        });
         $exceptions->shouldRenderJsonWhen(fn ($request) => $request->is('api/*') || $request->expectsJson());
     })->create();

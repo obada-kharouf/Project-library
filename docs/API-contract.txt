@@ -1,6 +1,9 @@
 Library API contract
 Base URL http://127.0.0.1:8000/api/v1
 Send Accept: application/json and Content-Type: application/json. Protected endpoints require Authorization: Bearer TOKEN.
+Send Accept-Language: ar or en for localized errors. Regional tags such as ar-SY are supported. The default comes from APP_LOCALE.
+Order list and detail include payment_reference for the library owner and the borrower who placed the order.
+Reminders are in-app notifications for unreturned shipped items due in 1 or 3 days. The daily task runs at 09:00 UTC. Shipping at or after 09:00 records matching reminders immediately, once per item and interval.
 Money is returned as decimal strings. IDs and quantities are integers. Nullable timestamps may be null. Dates use YYYY-MM-DD; timestamps use server serialization. Server timezone is configured in config/app.php.
 User: id,name,email(nullable),phone(nullable for legacy users),role,email_verified_at,created_at,updated_at. Password and remember_token hidden.
 Category: id,name,created_at,updated_at.
@@ -129,8 +132,13 @@ Owner or owning borrower. Returns Order with items.book. Success 200. Errors: 40
 Authorization: {{borrower_token}}
 Request: No JSON body
 
+Reschedule return before shipping | PATCH {{base_url}}/orders/{{order_id}}/items/{{item_id}}/due-date
+Owning borrower only. Update the return date of one item while preparing. Supply a future YYYY-MM-DD. Returns OrderItem. Errors 401, 403, 404, 409 after shipping, 422 invalid date.
+Authorization: borrower_token
+Request: {"due_date": "YYYY-MM-DD"}
+
 Ship | PATCH {{base_url}}/orders/{{order_id}}/status
-Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
+Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409 for invalid transition, insufficient stock or any return date on or before the shipping day. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
 Authorization: {{owner_token}}
 Request: {
   "status": "shipped"
