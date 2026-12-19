@@ -2,81 +2,95 @@
   "info": {
     "name": "Library Mobile API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run in listed order on a local/test server. Set owner_password for an existing owner. Register two distinct fresh borrowers. Repeat runs require new borrower phones or skipping registration. Tokens and IDs saved automatically. See docs/API-contract.txt."
+    "description": "Full contract: docs/API-contract.txt.\n\nSuggested order: Auth (Register, Verify OTP) > Catalog (Books) > Reader orders (Login reader, Create order, Upload payment proof) > Owner (Login owner, then Orders) > Extras (after Login reader).\n\nThere is one {{token}} variable: run Login owner or Login reader to switch roles."
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);",
+          "pm.collectionVariables.set('returnDate', day(14));",
+          "pm.collectionVariables.set('from', day(-30));",
+          "pm.collectionVariables.set('to', day(0));"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
-      "key": "base_url",
-      "value": "http://127.0.0.1:8000/api/v1",
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api",
       "type": "string"
     },
     {
-      "key": "owner_phone",
-      "value": "+963900000101",
-      "type": "string"
-    },
-    {
-      "key": "owner_password",
+      "key": "token",
       "value": "",
       "type": "string"
     },
     {
-      "key": "borrower_phone",
-      "value": "+963900000301",
+      "key": "phone",
+      "value": "0991234567",
       "type": "string"
     },
     {
-      "key": "borrower_password",
-      "value": "Mobile-demo-2026",
+      "key": "email",
+      "value": "sara@example.com",
       "type": "string"
     },
     {
-      "key": "other_phone",
-      "value": "+963900000302",
+      "key": "password",
+      "value": "secret123",
       "type": "string"
     },
     {
-      "key": "other_password",
-      "value": "Other-demo-2026",
-      "type": "string"
-    },
-    {
-      "key": "owner_token",
+      "key": "otp",
       "value": "",
       "type": "string"
     },
     {
-      "key": "borrower_token",
+      "key": "ownerPhone",
+      "value": "0991000000",
+      "type": "string"
+    },
+    {
+      "key": "ownerPassword",
       "value": "",
       "type": "string"
     },
     {
-      "key": "other_token",
-      "value": "",
+      "key": "categoryKey",
+      "value": "science",
       "type": "string"
     },
     {
-      "key": "category_id",
-      "value": "",
+      "key": "bookId",
+      "value": "1",
       "type": "string"
     },
     {
-      "key": "book_id",
-      "value": "",
+      "key": "orderId",
+      "value": "1",
       "type": "string"
     },
     {
-      "key": "order_id",
-      "value": "",
+      "key": "itemId",
+      "value": "1",
       "type": "string"
     },
     {
-      "key": "item_id",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "due_date",
+      "key": "returnDate",
       "value": "",
       "type": "string"
     },
@@ -91,1359 +105,1421 @@
       "type": "string"
     }
   ],
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "const now = new Date();",
-          "if (!pm.collectionVariables.get('due_date')) pm.collectionVariables.set('due_date', new Date(now.getTime()+7*86400000).toISOString().slice(0,10));",
-          "for (const k of ['from','to']) if (!pm.collectionVariables.get(k)) pm.collectionVariables.set(k, now.toISOString().slice(0,10));"
-        ]
-      }
-    }
-  ],
   "item": [
     {
-      "name": "Register borrower",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/register",
-        "description": "All fields required. Name max255, international phone +8..15 digits unique after normalization; password 8..72 chars. Returns {user,token}. 429 after 10 requests/min/IP. Repeat registration returns 422. Success 201. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"borrower\",\n  \"phone\": \"{{borrower_phone}}\",\n  \"password\": \"{{borrower_password}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
+      "name": "Auth",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"borrower_token\", pm.response.json().token);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Register other",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sara Ahmad\",\n  \"phone\": \"{{phone}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "201. With APP_ENV=local the response has debug_otp, which is saved to {{otp}}. For a second run change {{phone}} and {{email}}: verified ones give 422."
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/register",
-        "description": "All fields required. Name max255, international phone +8..15 digits unique after normalization; password 8..72 chars. Returns {user,token}. 429 after 10 requests/min/IP. Repeat registration returns 422. Success 201. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"other\",\n  \"phone\": \"{{other_phone}}\",\n  \"password\": \"{{other_password}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"other_token\", pm.response.json().token);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Login owner",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/login",
-        "description": "Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"phone\": \"{{owner_phone}}\",\n  \"password\": \"{{owner_password}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "if (pm.response.code === 200) pm.collectionVariables.set(\"owner_token\", pm.response.json().token);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Login borrower",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/login",
-        "description": "Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"phone\": \"{{borrower_phone}}\",\n  \"password\": \"{{borrower_password}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "if (pm.response.code === 200) pm.collectionVariables.set(\"borrower_token\", pm.response.json().token);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Login other",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/login",
-        "description": "Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"phone\": \"{{other_phone}}\",\n  \"password\": \"{{other_password}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "if (pm.response.code === 200) pm.collectionVariables.set(\"other_token\", pm.response.json().token);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Profile",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/me",
-        "description": "Returns User. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Update profile",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/me",
-        "description": "Optional name max255 and international unique phone. Supplied fields cannot be empty. Returns User. Role is ignored. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const otp = pm.response.json().debug_otp;",
+                  "  if (otp) pm.collectionVariables.set('otp', otp);",
+                  "}"
+                ]
+              }
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Mobile Reader\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Create category",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/otp/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "otp",
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "200 {token, user}. Saves the token."
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/categories",
-        "description": "Required unique name max255. Returns Category. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Mobile {{$timestamp}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"category_id\", pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Categories",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+          "name": "Resend OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/otp/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "otp",
+                "resend"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Use before Verify if the code was lost. Within 45 s of the last code: 429. After verification: 200 and nothing is sent."
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/categories?search=&page=1",
-        "description": "Optional search max255. Returns paginated Category, 50/page. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present)."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Add book",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/books",
-        "description": "All required. title/author max255, existing category, integer quantity 0..1000000, price 0..9999999999.99 max2 decimals, description max10000. Returns Book with category. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const otp = pm.response.json().debug_otp;",
+                  "  if (otp) pm.collectionVariables.set('otp', otp);",
+                  "}"
+                ]
+              }
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"Mobile book\",\n  \"author\": \"Author\",\n  \"category_id\": \"{{category_id}}\",\n  \"quantity\": 3,\n  \"price\": \"12.50\",\n  \"description\": \"Sample\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
+        {
+          "name": "Login reader",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
             }
-          }
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"book_id\", pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Available books",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/books?category_id={{category_id}}&search=&page=1",
-        "description": "Optional existing category_id and search max255 (title OR author). quantity>0. Paginated Book with category, 50/page. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present)."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Book details",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/books/{{book_id}}",
-        "description": "Returns Book with category, including zero-stock books. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present)."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Create order",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders",
-        "description": "Required location max255, payment_method cash|transfer; payment_reference required for transfer max255. items list 1..50, distinct existing book_id, integer quantity 1..10000, due_date YYYY-MM-DD after server today. Stock validated. Price/total computed server-side. Returns Order with items.book. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"location\": \"Campus\",\n  \"payment_method\": \"cash\",\n  \"items\": [\n    {\n      \"book_id\": \"{{book_id}}\",\n      \"quantity\": 1,\n      \"due_date\": \"{{due_date}}\"\n    }\n  ]\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"order_id\", pm.response.json().id);",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"item_id\", pm.response.json().items[0].id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "My orders",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders?page=1",
-        "description": "Paginated own Order with items.book, 30/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
             }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "All orders",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders?page=1",
-        "description": "Paginated all Order with items.book, 30/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Order details",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}",
-        "description": "Owner or owning borrower. Returns Order with items.book. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Reschedule return before shipping",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}/items/{{item_id}}/due-date",
-        "description": "Owning borrower only. Update the return date of one item while preparing. Supply a future YYYY-MM-DD. Returns OrderItem. Errors 401, 403, 404, 409 after shipping, 422 invalid date.",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"due_date\": \"{{new_due_date}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.variables.set('new_due_date', new Date(Date.now()+8*86400000).toISOString().slice(0,10));"
-            ]
           }
         },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "pm.test('Due date updated', () => pm.expect(pm.response.json().due_date).to.equal(pm.variables.get('new_due_date')));"
-            ]
+          "name": "Update me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sara A.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "204. Revokes the current token; log in again afterwards."
           }
         }
       ]
     },
     {
-      "name": "Ship",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
+      "name": "Catalog (public)",
+      "item": [
+        {
+          "name": "Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
           }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}/status",
-        "description": "Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409 for invalid transition, insufficient stock or any return date on or before the shipping day. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+        },
+        {
+          "name": "Books",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books?sort=topRated",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "light",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "science",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "topRated"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Saves the first in-stock book to {{bookId}}. search and category are disabled; enable to filter."
+          },
+          "event": [
             {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const book = pm.response.json().find(b => b.stock > 0);",
+                  "  if (book) pm.collectionVariables.set('bookId', book.id);",
+                  "}"
+                ]
+              }
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"status\": \"shipped\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
+          "name": "Book details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{bookId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{bookId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
           }
         }
       ]
     },
     {
-      "name": "Payment",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+      "name": "Owner",
+      "item": [
+        {
+          "name": "Login owner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "phone",
+                  "value": "{{ownerPhone}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Run first. Create the account with php artisan library:owner and put its password in {{ownerPassword}}. Replaces {{token}} with the owner token. The body is form-encoded so that generated passwords with quotes or backslashes work."
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}/payment",
-        "description": "Required paid|unpaid. Returns Order without items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"payment_status\": \"paid\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Receive",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}/status",
-        "description": "Owning borrower or owner confirms shipped order. Conflict 409. Returns Order without items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "name": "Categories",
+          "item": [
             {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
+              "name": "Create category",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/categories",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "categories"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"key\": \"history\",\n  \"ar\": \"تاريخ\",\n  \"en\": \"History\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "201. A second run with the same key gives 422."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) pm.collectionVariables.set('categoryKey', pm.response.json().key);"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"status\": \"received\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
+        {
+          "name": "Books",
+          "item": [
+            {
+              "name": "Create book",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/books",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "books"
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "title",
+                      "value": "A Short History of Damascus",
+                      "type": "text"
+                    },
+                    {
+                      "key": "title_ar",
+                      "value": "موجز تاريخ دمشق",
+                      "type": "text"
+                    },
+                    {
+                      "key": "author",
+                      "value": "Sample Author",
+                      "type": "text"
+                    },
+                    {
+                      "key": "author_ar",
+                      "value": "مؤلف تجريبي",
+                      "type": "text"
+                    },
+                    {
+                      "key": "category",
+                      "value": "{{categoryKey}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "price",
+                      "value": "12000",
+                      "type": "text"
+                    },
+                    {
+                      "key": "stock",
+                      "value": "4",
+                      "type": "text"
+                    },
+                    {
+                      "key": "desc_ar",
+                      "value": "لمحة عن تاريخ المدينة.",
+                      "type": "text"
+                    },
+                    {
+                      "key": "desc_en",
+                      "value": "A short look at the city's history.",
+                      "type": "text"
+                    },
+                    {
+                      "key": "pages",
+                      "value": "240",
+                      "type": "text"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2022",
+                      "type": "text"
+                    },
+                    {
+                      "key": "rating",
+                      "value": "4.5",
+                      "type": "text"
+                    },
+                    {
+                      "key": "publisher_en",
+                      "value": "Demo Press",
+                      "type": "text"
+                    },
+                    {
+                      "key": "publisher_ar",
+                      "value": "دار العرض",
+                      "type": "text"
+                    },
+                    {
+                      "key": "cover",
+                      "type": "file",
+                      "src": [],
+                      "disabled": true,
+                      "description": "Enable and choose a jpg/png up to 2 MB."
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) pm.collectionVariables.set('bookId', pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Owner books",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/books",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "books"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "history",
+                      "disabled": true
+                    },
+                    {
+                      "key": "category",
+                      "value": "history",
+                      "disabled": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orders",
+          "item": [
+            {
+              "name": "Owner orders",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/orders?status=preparing",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "orders"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "preparing"
+                    }
+                  ]
+                },
+                "description": "Saves the newest order and its first item."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code < 300) {",
+                      "  const order = pm.response.json()[0];",
+                      "  if (order) {",
+                      "    pm.collectionVariables.set('orderId', order.id);",
+                      "    pm.collectionVariables.set('itemId', order.items[0].id);",
+                      "  }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mark paid",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/orders/{{orderId}}/payment",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "orders",
+                    "{{orderId}}",
+                    "payment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payment_status\": \"paid\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Remove item",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/orders/{{orderId}}/items/{{itemId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "orders",
+                    "{{orderId}}",
+                    "items",
+                    "{{itemId}}"
+                  ]
+                },
+                "description": "Preparing orders with more than one item only, otherwise 409. Run before shipping."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code < 300) {",
+                      "  const order = pm.response.json();",
+                      "  if (order) {",
+                      "    pm.collectionVariables.set('orderId', order.id);",
+                      "    pm.collectionVariables.set('itemId', order.items[0].id);",
+                      "  }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ship",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/orders/{{orderId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "orders",
+                    "{{orderId}}",
+                    "status"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"shipped\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Mark received",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/orders/{{orderId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "orders",
+                    "{{orderId}}",
+                    "status"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"received\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Return item",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/owner/orders/{{orderId}}/items/{{itemId}}/return",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "owner",
+                    "orders",
+                    "{{orderId}}",
+                    "items",
+                    "{{itemId}}",
+                    "return"
+                  ]
+                },
+                "description": "Received orders only, otherwise 409."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reports (temporary, to be reworked in E4)",
+          "item": [
+            {
+              "name": "Orders report",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/reports/orders?from={{from}}&to={{to}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reports",
+                    "orders"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "{{from}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{to}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Borrowed books report",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept-Language",
+                    "value": "en"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/reports/borrowed-books?from={{from}}&to={{to}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reports",
+                    "borrowed-books"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "{{from}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{to}}"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reader orders",
+      "item": [
+        {
+          "name": "Login reader",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Run first: replaces {{token}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment info",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payment-info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-info"
+              ]
             }
           }
-        }
-      },
-      "event": [
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
+          "name": "Create order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"Damascus, Mazzeh, building 12\",\n  \"payment_method\": \"transfer\",\n  \"items\": [\n    {\n      \"book_id\": {{bookId}},\n      \"return_date\": \"{{returnDate}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const order = pm.response.json();",
+                  "  if (order) {",
+                  "    pm.collectionVariables.set('orderId', order.id);",
+                  "    pm.collectionVariables.set('itemId', order.items[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Order details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload payment proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}/payment-proof",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}",
+                "payment-proof"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "proof",
+                  "type": "file",
+                  "src": [],
+                  "description": "Choose a pdf/jpg/png up to 4 MB."
+                }
+              ]
+            },
+            "description": "Unpaid transfer orders only."
+          }
+        },
+        {
+          "name": "Cancel order",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}"
+              ]
+            },
+            "description": "204, preparing orders only. It deletes the order, so run it last or on a spare order."
           }
         }
       ]
     },
     {
-      "name": "Return",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}/items/{{item_id}}/return",
-        "description": "No body. Requires received order (409 otherwise), item must belong to order (404). Returns OrderItem. Repeated return does not add stock again. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
+      "name": "Extras (temporary, to be reworked in E1/E2)",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
+          "name": "Add favorite",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favorites/{{bookId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favorites",
+                "{{bookId}}"
+              ]
+            },
+            "description": "Temporary, to be reworked in E2. Reader token."
           }
-        }
-      ]
-    },
-    {
-      "name": "Archive",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/me/archive?page=1",
-        "description": "Paginated own shipped OrderItem with book, 50/page, including returned items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
+          "name": "Favorites",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favorites"
+              ]
+            },
+            "description": "Temporary, to be reworked in E2. Paginated raw book records."
           }
-        }
-      ]
-    },
-    {
-      "name": "Favorite",
-      "request": {
-        "method": "PUT",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/favorites/{{book_id}}",
-        "description": "No body. Idempotent. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-            ]
+          "name": "Remove favorite",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favorites/{{bookId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favorites",
+                "{{bookId}}"
+              ]
+            },
+            "description": "Temporary, to be reworked in E2."
           }
-        }
-      ]
-    },
-    {
-      "name": "Favorites",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/favorites?page=1",
-        "description": "Paginated Book with category, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Remove favorite",
-      "request": {
-        "method": "DELETE",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/favorites/{{book_id}}",
-        "description": "No body. Idempotent. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Notifications borrower",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/notifications?page=1",
-        "description": "Paginated own Notification, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Notifications owner",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/notifications?page=1",
-        "description": "Paginated own Notification, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Report orders",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/reports/orders?from={{from}}&to={{to}}",
-        "description": "Both dates required YYYY-MM-DD, to>=from, inclusive days in server timezone. Returns {from,to,total,by_status:{preparing,shipped,received}} or {from,to,copies}. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Report borrowed-books",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/reports/borrowed-books?from={{from}}&to={{to}}",
-        "description": "Both dates required YYYY-MM-DD, to>=from, inclusive days in server timezone. Returns {from,to,total,by_status:{preparing,shipped,received}} or {from,to,copies}. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Other borrower forbidden",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/orders/{{order_id}}",
-        "description": "Negative authorization check. Success 403. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{other_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Logout borrower",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/logout",
-        "description": "Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{borrower_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Logout other",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/logout",
-        "description": "Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{other_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Logout owner",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{base_url}}/auth/logout",
-        "description": "Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).",
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{owner_token}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-            ]
+          "name": "Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            },
+            "description": "Temporary, to be reworked in E1. Paginated raw rows."
           }
         }
       ]

@@ -1,224 +1,281 @@
-Library API contract
-Base URL http://127.0.0.1:8000/api/v1
-Send Accept: application/json and Content-Type: application/json. Protected endpoints require Authorization: Bearer TOKEN.
-Send Accept-Language: ar or en for localized errors. Regional tags such as ar-SY are supported. The default comes from APP_LOCALE.
-Order list and detail include payment_reference for the library owner and the borrower who placed the order.
-Reminders are in-app notifications for unreturned shipped items due in 1 or 3 days. The daily task runs at 09:00 UTC. Shipping at or after 09:00 records matching reminders immediately, once per item and interval.
-Money is returned as decimal strings. IDs and quantities are integers. Nullable timestamps may be null. Dates use YYYY-MM-DD; timestamps use server serialization. Server timezone is configured in config/app.php.
-User: id,name,email(nullable),phone(nullable for legacy users),role,email_verified_at,created_at,updated_at. Password and remember_token hidden.
-Category: id,name,created_at,updated_at.
-Book: id,category_id,title,author,quantity,price,description,created_at,updated_at; category object when loaded.
-Order: id,user_id,status,payment_status,location,payment_method,payment_reference,total,shipped_at,received_at,created_at,updated_at. items when loaded.
-OrderItem: id,order_id,book_id,quantity,price,due_date,returned_at; book when loaded.
-Notification: id,user_id,event_key,created_at,data object. new_order data: type,order_id. due_reminder data: type,order_id,book_id,title,due_date,days_remaining.
-Pagination: {current_page,data:[],first_page_url,from,last_page,last_page_url,links,next_page_url,path,per_page,prev_page_url,to,total}. Use page query parameter.
-Validation 422 example: {"message":"...","errors":{"phone":["..."]}}. Other errors: {"message":"..."} (debug mode may include diagnostic fields). 401 unauthenticated,403 denied,404 missing,405 method,409 transition/stock,429 throttled. 204 has no response body. Successful list/single/read/update 200; creates 201.
+LIBRARY API CONTRACT
+Base URL: http://127.0.0.1:8000/api
+Android emulator: http://10.0.2.2:8000/api. Real phone: http://<PC LAN IP>:8000/api
 
-Register borrower | POST {{base_url}}/auth/register
-All fields required. Name max255, international phone +8..15 digits unique after normalization; password 8..72 chars. Returns {user,token}. 429 after 10 requests/min/IP. Repeat registration returns 422. Success 201. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: {
-  "name": "borrower",
-  "phone": "{{borrower_phone}}",
-  "password": "{{borrower_password}}"
-}
 
-Register other | POST {{base_url}}/auth/register
-All fields required. Name max255, international phone +8..15 digits unique after normalization; password 8..72 chars. Returns {user,token}. 429 after 10 requests/min/IP. Repeat registration returns 422. Success 201. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: {
-  "name": "other",
-  "phone": "{{other_phone}}",
-  "password": "{{other_password}}"
-}
+1. GENERAL RULES
 
-Login owner | POST {{base_url}}/auth/login
-Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: {
-  "phone": "{{owner_phone}}",
-  "password": "{{owner_password}}"
-}
+Headers
+  Accept: application/json                 every request
+  Content-Type: application/json           requests with a JSON body
+  Content-Type: multipart/form-data        book creation and payment proof upload
+  Authorization: Bearer <token>            every non-public route
+  Accept-Language: ar | en                 language of messages; ar-SY style tags work; default is APP_LOCALE (en)
 
-Login borrower | POST {{base_url}}/auth/login
-Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: {
-  "phone": "{{borrower_phone}}",
-  "password": "{{borrower_password}}"
-}
+Data
+  Keys are snake_case. There is no "data" wrapper, except in the two paginated lists (section 9).
+  IDs and prices are integers (prices in Syrian pounds). Dates are YYYY-MM-DD.
+  Timestamps are ISO 8601. The server timezone is UTC, so "today" below means the UTC date.
 
-Login other | POST {{base_url}}/auth/login
-Both required. Returns {user,token}. Wrong credentials 422. Throttle 429. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: {
-  "phone": "{{other_phone}}",
-  "password": "{{other_password}}"
-}
+Who
+  P = public, A = any logged-in user, R = reader only, O = owner only.
+  A wrong role gets 403; its message is empty in English (a standard text in Arabic).
 
-Profile | GET {{base_url}}/me
-Returns User. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+Errors
+  Body: {"message": "..."}; validation errors add {"errors": {"field": ["..."]}}.
+  With APP_DEBUG=true the body may contain extra debugging fields.
+  401 missing or invalid token (or wrong login)   403 not allowed       404 not found
+  405 wrong method                                409 conflict          422 validation
+  429 too many requests
+  The sections below list the errors specific to each route; 401 and 403 apply to every protected route.
 
-Update profile | PATCH {{base_url}}/me
-Optional name max255 and international unique phone. Supplied fields cannot be empty. Returns User. Role is ignored. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: {
-  "name": "Mobile Reader"
-}
+Rate limit
+  register, otp/verify, otp/resend and login share one limit: 10 requests per minute per IP (429).
 
-Create category | POST {{base_url}}/categories
-Required unique name max255. Returns Category. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: {
-  "name": "Mobile {{$timestamp}}"
-}
 
-Categories | GET {{base_url}}/categories?search=&page=1
-Optional search max255. Returns paginated Category, 50/page. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: No JSON body
+2. OBJECTS
 
-Add book | POST {{base_url}}/books
-All required. title/author max255, existing category, integer quantity 0..1000000, price 0..9999999999.99 max2 decimals, description max10000. Returns Book with category. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: {
-  "title": "Mobile book",
-  "author": "Author",
-  "category_id": "{{category_id}}",
-  "quantity": 3,
-  "price": "12.50",
-  "description": "Sample"
-}
+user
+  {id, name, phone, email, role: "reader"|"owner", verified: bool}
+  email can be null for accounts created before email became required.
 
-Available books | GET {{base_url}}/books?category_id={{category_id}}&search=&page=1
-Optional existing category_id and search max255 (title OR author). quantity>0. Paginated Book with category, 50/page. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: No JSON body
+category
+  {key, ar, en}
 
-Book details | GET {{base_url}}/books/{{book_id}}
-Returns Book with category, including zero-stock books. Success 200. Errors: 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: public
-Request: No JSON body
+book
+  {id, title, title_ar, author, author_ar, category (the category key), cover (full URL or null),
+   desc_en, desc_ar, price, stock, rating (number 0-5), pages, year, publisher_en, publisher_ar}
+  title_ar, author_ar, desc_en, publisher_en, publisher_ar can be null.
+  pages and year are 0 when unknown (see the note on POST /owner/books).
 
-Create order | POST {{base_url}}/orders
-Required location max255, payment_method cash|transfer; payment_reference required for transfer max255. items list 1..50, distinct existing book_id, integer quantity 1..10000, due_date YYYY-MM-DD after server today. Stock validated. Price/total computed server-side. Returns Order with items.book. Success 201. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: {
-  "location": "Campus",
-  "payment_method": "cash",
-  "items": [
-    {
-      "book_id": "{{book_id}}",
-      "quantity": 1,
-      "due_date": "{{due_date}}"
-    }
-  ]
-}
+order
+  {id, code: "RF-<id>", address, payment_method: "cash"|"transfer", payment_status: "unpaid"|"paid",
+   status: "preparing"|"shipped"|"received", total, has_payment_proof: bool,
+   items: [{id, book_id, title, title_ar, cover, price, return_date, returned_at}],
+   created_at, received_at}
+  received_at and returned_at are null until set. Item title, title_ar, cover and price are a copy
+  taken when the order was placed; later changes to the book do not affect them.
 
-My orders | GET {{base_url}}/orders?page=1
-Paginated own Order with items.book, 30/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+owner order (owner routes only)
+  order + {user_name, user_phone, payment_proof_url (full URL or null)}
 
-All orders | GET {{base_url}}/orders?page=1
-Paginated all Order with items.book, 30/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: No JSON body
 
-Order details | GET {{base_url}}/orders/{{order_id}}
-Owner or owning borrower. Returns Order with items.book. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+3. AUTH
 
-Reschedule return before shipping | PATCH {{base_url}}/orders/{{order_id}}/items/{{item_id}}/due-date
-Owning borrower only. Update the return date of one item while preparing. Supply a future YYYY-MM-DD. Returns OrderItem. Errors 401, 403, 404, 409 after shipping, 422 invalid date.
-Authorization: borrower_token
-Request: {"due_date": "YYYY-MM-DD"}
+Phone format: 09XXXXXXXX (10 digits). Spaces, parentheses, dashes, Arabic digits and a +963 / 00963
+prefix are converted to this format before validation.
 
-Ship | PATCH {{base_url}}/orders/{{order_id}}/status
-Required shipped|received. Owner ships preparing order. Returns Order without items. Conflict 409 for invalid transition, insufficient stock or any return date on or before the shipping day. Same state repeats safely. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: {
-  "status": "shipped"
-}
+POST /auth/register                                                                   P
+  Body: {name, phone, email, password, password_confirmation}
+    name            required, max 255
+    phone           required, 09XXXXXXXX, not used by a verified account
+    email           required, valid email, max 255, not used by a verified account
+    password        required, 6-72 characters, equal to password_confirmation
+  201 {message, debug_otp?}
+  Sends a 6-digit code to the email. An unverified account with the same phone or email is replaced.
+  debug_otp is present only when the server runs with APP_ENV=local.
+  Errors: 422, 429
 
-Payment | PATCH {{base_url}}/orders/{{order_id}}/payment
-Required paid|unpaid. Returns Order without items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: {
-  "payment_status": "paid"
-}
+POST /auth/otp/verify                                                                 P
+  Body: {phone, code (6 digits, as a string)}
+  200 {token, user}
+  The code is valid for 10 minutes. After 5 wrong attempts the account is locked until a new code is sent.
+  Errors: 422 wrong or expired code, unknown phone, or already verified
+          429 locked after 5 wrong attempts, or rate limit
 
-Receive | PATCH {{base_url}}/orders/{{order_id}}/status
-Owning borrower or owner confirms shipped order. Conflict 409. Returns Order without items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: {
-  "status": "received"
-}
+POST /auth/otp/resend                                                                 P
+  Body: {phone}
+  200 {message, debug_otp?}
+  A new code replaces the old one and resets the attempts. For an unknown or already verified phone the
+  response is 200 with only {message} and nothing is sent.
+  Errors: 422, 429 less than 45 seconds since the last code, or rate limit
 
-Return | POST {{base_url}}/orders/{{order_id}}/items/{{item_id}}/return
-No body. Requires received order (409 otherwise), item must belong to order (404). Returns OrderItem. Repeated return does not add stock again. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: No JSON body
+POST /auth/login                                                                      P
+  Body: {phone, password}
+  200 {token, user}
+  Errors: 401 wrong phone or password, 403 email not verified, 422, 429
 
-Archive | GET {{base_url}}/me/archive?page=1
-Paginated own shipped OrderItem with book, 50/page, including returned items. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+POST /auth/logout                                                                     A
+  204. Deletes the current token only.
 
-Favorite | PUT {{base_url}}/favorites/{{book_id}}
-No body. Idempotent. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+GET /me                                                                               A
+  200 user
 
-Favorites | GET {{base_url}}/favorites?page=1
-Paginated Book with category, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+PATCH /me                                                                             A
+  Body: {name}   optional; if sent: not empty, max 255. Other fields are ignored.
+  200 user
+  Errors: 422
 
-Remove favorite | DELETE {{base_url}}/favorites/{{book_id}}
-No body. Idempotent. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
 
-Notifications borrower | GET {{base_url}}/notifications?page=1
-Paginated own Notification, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+4. CATALOG
 
-Notifications owner | GET {{base_url}}/notifications?page=1
-Paginated own Notification, 50/page. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: No JSON body
+GET /categories                                                                       P
+  200 [category], ordered by creation.
 
-Report orders | GET {{base_url}}/reports/orders?from={{from}}&to={{to}}
-Both dates required YYYY-MM-DD, to>=from, inclusive days in server timezone. Returns {from,to,total,by_status:{preparing,shipped,received}} or {from,to,copies}. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: No JSON body
+GET /books?search=&category=&sort=                                                    P
+  200 [book]. No pagination. Books with stock 0 are included.
+    search    optional, max 255; partial match on title, title_ar, author, author_ar, category ar/en
+    category  optional, category key, max 50; an unknown key gives []
+    sort      optional: relevance (default, by id) | newest (year, descending) | topRated (rating, descending)
+  Errors: 422
 
-Report borrowed-books | GET {{base_url}}/reports/borrowed-books?from={{from}}&to={{to}}
-Both dates required YYYY-MM-DD, to>=from, inclusive days in server timezone. Returns {from,to,total,by_status:{preparing,shipped,received}} or {from,to,copies}. Success 200. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: No JSON body
+GET /books/{id}                                                                       P
+  200 book + {related: [book]}   related = up to 6 other books of the same category.
+  Errors: 404
 
-Other borrower forbidden | GET {{base_url}}/orders/{{order_id}}
-Negative authorization check. Success 403. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{other_token}}
-Request: No JSON body
 
-Logout borrower | POST {{base_url}}/auth/logout
-Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{borrower_token}}
-Request: No JSON body
+5. OWNER: CATEGORIES AND BOOKS
 
-Logout other | POST {{base_url}}/auth/logout
-Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{other_token}}
-Request: No JSON body
+POST /owner/categories                                                                O
+  Body: {key, ar, en}
+    key    required, letters, digits, dashes and underscores, max 50, unique
+    ar, en required, max 255
+  201 category
+  Errors: 422
 
-Logout owner | POST {{base_url}}/auth/logout
-Revokes current bearer token only. Success 204. Errors: 401 missing/revoked token; 403 forbidden; 404 missing resource; 405 unsupported method; 422 validation (when inputs present).
-Authorization: {{owner_token}}
-Request: No JSON body
+POST /owner/books                                                                     O
+  multipart/form-data
+    Required: title (max 255), author (max 255), category (existing key),
+              price (integer >= 0), stock (integer 0-1000000), desc_ar (max 10000)
+    Optional: title_ar, author_ar, publisher_en, publisher_ar (max 255), desc_en (max 10000),
+              cover (file: jpg, jpeg or png, max 2 MB), pages (integer 0-1000000),
+              year (integer 0-9999), rating (0-5, at most 1 decimal)
+  201 book
+  Leave out optional fields that have no value.
+  Current behaviour, to be fixed:
+    - sending pages, year or rating as an EMPTY value returns 500;
+    - if pages or year is left out, this response (only this one) has null for it instead of 0.
+  Errors: 422
+
+GET /owner/books?search=&category=&sort=                                              O
+  200 [book]. Same parameters and result as GET /books.
+
+There is no route to edit or delete a book or a category.
+
+
+6. READER: ORDERS AND PAYMENT
+
+GET /payment-info                                                                     A
+  200 {bank_name, account_number, account_holder}   Account for bank transfers.
+
+POST /orders                                                                          R
+  Body: {address, payment_method, items: [{book_id, return_date}]}
+    address          required, 6-255 characters
+    payment_method   required, cash | transfer
+    items            required list, 1-50 entries
+    book_id          required, existing book, no duplicates in one order (one copy per book)
+    return_date      required, YYYY-MM-DD, after today and at most today + 90 days
+  201 order
+  total is computed by the server from the current book prices. Stock is checked here and deducted only
+  when the order is shipped.
+  Errors: 409 a book is out of stock (the message names it), 422
+
+GET /orders                                                                           R
+  200 [order], own orders, newest first. No pagination.
+
+GET /orders/{id}                                                                      R
+  200 order
+  Errors: 403 another reader's order, 404
+
+DELETE /orders/{id}                                                                   R
+  204. Cancels (deletes) the order and its payment proof.
+  Errors: 403, 404, 409 the order is no longer "preparing"
+
+POST /orders/{id}/payment-proof                                                       R
+  multipart/form-data: proof (required file: pdf, jpg, jpeg or png, max 4 MB)
+  200 order with has_payment_proof = true. A new upload replaces the previous one.
+  Errors: 403 another reader's order, 404, 422 invalid file, or the order is not an unpaid transfer order
+
+A reader cannot change the order status or the return dates. There is no extension.
+
+
+7. OWNER: ORDERS
+
+GET /owner/orders?status=                                                             O
+  200 [owner order], newest first. No pagination.
+  status optional: preparing | shipped | received
+  Errors: 422
+
+PATCH /owner/orders/{order}/status                                                    O
+  Body: {status}
+  200 owner order
+  Only the next step is allowed: preparing -> shipped -> received.
+  Shipping checks every item first: the return date must be after today and the book must be in stock.
+  Then 1 copy of each book is deducted. "received" sets received_at.
+  Errors: 404
+          409 (shipping) a return date is today or earlier, or a book is out of stock; the message names
+              the book and nothing changes
+          422 unknown status, or not the next step (repeating the current status included)
+
+PATCH /owner/orders/{order}/payment                                                   O
+  Body: {payment_status: "paid"}
+  200 owner order
+  Errors: 404, 422 any other value, or the order is already paid
+
+DELETE /owner/orders/{order}/items/{item}                                             O
+  200 owner order, with total recomputed. {item} is the item id, not the book id.
+  Errors: 404 no such item in this order, 409 the order is not "preparing", or it is the last item
+
+POST /owner/orders/{order}/items/{item}/return                                        O
+  No body. 200 owner order. Sets returned_at and adds 1 copy back to stock. Repeating it changes nothing.
+  Errors: 404 no such item in this order, 409 the order is not "received"
+
+
+8. DUE-DATE REMINDERS
+
+The command library:remind is scheduled daily at 09:00 UTC (it runs only while "php artisan schedule:work"
+or a system scheduler is running). It records an in-app notification 3 days and 1 day before the return
+date of every shipped item that is not returned. Shipping at or after 09:00 records a matching reminder
+immediately. Each reminder is recorded once.
+
+
+9. TEMPORARY, TO BE REWORKED IN E1 / E2 / E4
+
+The routes in this section are documented as they behave today. Their paths and shapes will change, so do
+not build on them yet.
+
+Paginated responses: 50 per page, ?page=N:
+  {current_page, data: [...], first_page_url, from, last_page, last_page_url, links, next_page_url,
+   path, per_page, prev_page_url, to, total}
+
+9.1 Favorites (temporary, to be reworked in E2)
+
+GET /favorites                                                                        R
+  200 paginated list, ordered by book id. Each entry is the raw book record, NOT the book object of
+  section 2: {id, category_id, title, author, stock, price, desc_ar, created_at, updated_at, title_ar,
+  author_ar, cover (stored path, not a URL), desc_en, rating (string), pages, year, publisher_en,
+  publisher_ar, category: {id, key, ar, en, created_at, updated_at}}
+
+PUT /favorites/{bookId}                                                               R
+  204. Adds the book; repeating it is harmless. There is no POST.
+  Errors: 404 unknown book
+
+DELETE /favorites/{bookId}                                                            R
+  204. Removes the book; repeating it is harmless.
+  Errors: 404 unknown book
+
+9.2 Notifications (temporary, to be reworked in E1)
+
+GET /notifications                                                                    A
+  200 paginated list of the user's own rows, newest first:
+  {id, user_id, event_key, data, created_at}
+  created_at is the database format "YYYY-MM-DD HH:MM:SS" (UTC), not ISO 8601.
+  The only notification created today is the due-date reminder:
+  data = {type: "due_reminder", book_id, title, order_id, due_date, days_remaining}
+  data.due_date is the item's return date. There is no title/body text, no read flag, and there are no
+  "read" or "read-all" routes. No welcome, order, shipping or payment notifications are created.
+
+9.3 Reports (temporary, to be reworked in E4)
+
+GET /reports/orders?from=&to=                                                         O
+  200 {from, to, total, by_status: {preparing, shipped, received}}
+  Counts orders created in the period.
+
+GET /reports/borrowed-books?from=&to=                                                 O
+  200 {from, to, copies}
+  Counts items of orders shipped in the period.
+
+  For both: from and to are required (YYYY-MM-DD), to >= from, both days included.
+  Errors: 404 any other report name, 422
+
+There is no trending route (GET /stats/trending) yet.
