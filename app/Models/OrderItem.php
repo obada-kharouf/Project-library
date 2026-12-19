@@ -8,9 +8,9 @@ class OrderItem extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['book_id', 'due_date', 'quantity', 'price'];
+    protected $fillable = ['book_id', 'title', 'title_ar', 'cover', 'price', 'return_date'];
 
-    protected $casts = ['price' => 'decimal:2'];
+    protected $casts = ['book_id' => 'integer', 'price' => 'integer', 'returned_at' => 'datetime'];
 
     public function book()
     {

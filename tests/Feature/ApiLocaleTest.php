@@ -24,6 +24,6 @@ class ApiLocaleTest extends TestCase
         $this->postJson('/api/owner/books', [], $ar)->assertForbidden()
             ->assertJsonPath('message', 'ليس لديك صلاحية تنفيذ هذه العملية.');
         $this->postJson('/api/orders', ['payment_method' => 'transfer'], $ar)
-            ->assertUnprocessable()->assertJsonPath('errors.payment_reference.0', 'حقل مرجع التحويل مطلوب عند اختيار التحويل.');
+            ->assertUnprocessable()->assertJsonPath('errors.address.0', 'حقل العنوان مطلوب.');
     }
 }

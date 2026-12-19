@@ -19,7 +19,7 @@ final class DueReminder
         }
 
         foreach (self::DAYS as $days) {
-            if ($item->due_date === $shippedAt->copy()->addDays($days)->toDateString()) {
+            if ($item->return_date === $shippedAt->copy()->addDays($days)->toDateString()) {
                 self::record($item, $userId, $title, $days);
             }
         }
@@ -36,7 +36,7 @@ final class DueReminder
                 'book_id' => $item->book_id,
                 'title' => $title,
                 'order_id' => $item->order_id,
-                'due_date' => $item->due_date,
+                'due_date' => $item->return_date,
                 'days_remaining' => $days,
             ], JSON_THROW_ON_ERROR),
         ]);
