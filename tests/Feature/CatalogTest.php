@@ -28,4 +28,17 @@ class CatalogTest extends TestCase
         $this->getJson('/api/books?category=missing')->assertOk()->assertExactJson([]);
         $this->getJson('/api/books/999')->assertNotFound();
     }
+
+    public function test_empty_or_missing_optional_numbers_fall_back_to_zero(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Owner]));
+        $this->postJson('/api/owner/categories', ['key' => 'science', 'ar' => 'علوم', 'en' => 'Science'])->assertCreated();
+
+        $this->post('/api/owner/books', [
+            'title' => 'Optics', 'author' => 'Noor', 'category' => 'science', 'price' => '0', 'stock' => '0', 'desc_ar' => 'ضوء',
+            'pages' => '', 'rating' => '',
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('price', 0)->assertJsonPath('stock', 0)
+            ->assertJsonPath('pages', 0)->assertJsonPath('year', 0)->assertJsonPath('rating', 0);
+    }
 }

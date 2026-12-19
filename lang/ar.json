@@ -1,5 +1,6 @@
 {
     "Invalid credentials.": "رقم الموبايل أو كلمة المرور غير صحيحة.",
+    "You do not have permission to perform this action.": "ليس لديك صلاحية تنفيذ هذه العملية.",
     "The return date of \":title\" must be after the shipping date.": "يجب أن يكون موعد إرجاع كتاب \":title\" بعد يوم الشحن.",
     "\":title\" is out of stock.": "لا توجد نسخ متاحة من كتاب \":title\".",
     "Only preparing orders can be cancelled.": "يمكن إلغاء الطلب فقط عندما يكون قيد التحضير.",

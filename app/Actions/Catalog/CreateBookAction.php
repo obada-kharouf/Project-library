@@ -15,10 +15,12 @@ class CreateBookAction
     {
         $data['category_id'] = Category::where('key', $data['category'])->value('id');
         unset($data['category'], $data['cover']);
+        // Null optional fields are dropped so the column defaults apply; 0 is kept.
+        $data = array_filter($data, fn ($v) => $v !== null);
         $path = $cover?->store('covers', 'public');
 
         try {
-            return DB::transaction(fn () => Book::create($data + ['cover' => $path])->load('category'));
+            return DB::transaction(fn () => Book::create($data + ['cover' => $path])->refresh()->load('category'));
         } catch (Throwable $e) {
             if ($path) {
                 Storage::disk('public')->delete($path);

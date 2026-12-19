@@ -19,7 +19,7 @@ Data
 
 Who
   P = public, A = any logged-in user, R = reader only, O = owner only.
-  A wrong role gets 403; its message is empty in English (a standard text in Arabic).
+  A wrong role gets 403 with a message in the request language.
 
 Errors
   Body: {"message": "..."}; validation errors add {"errors": {"field": ["..."]}}.
@@ -46,7 +46,7 @@ book
   {id, title, title_ar, author, author_ar, category (the category key), cover (full URL or null),
    desc_en, desc_ar, price, stock, rating (number 0-5), pages, year, publisher_en, publisher_ar}
   title_ar, author_ar, desc_en, publisher_en, publisher_ar can be null.
-  pages and year are 0 when unknown (see the note on POST /owner/books).
+  pages and year are 0 when unknown.
 
 order
   {id, code: "RF-<id>", address, payment_method: "cash"|"transfer", payment_status: "unpaid"|"paid",
@@ -141,10 +141,7 @@ POST /owner/books                                                               
               cover (file: jpg, jpeg or png, max 2 MB), pages (integer 0-1000000),
               year (integer 0-9999), rating (0-5, at most 1 decimal)
   201 book
-  Leave out optional fields that have no value.
-  Current behaviour, to be fixed:
-    - sending pages, year or rating as an EMPTY value returns 500;
-    - if pages or year is left out, this response (only this one) has null for it instead of 0.
+  An empty or omitted pages, year or rating is stored as 0.
   Errors: 422
 
 GET /owner/books?search=&category=&sort=                                              O
