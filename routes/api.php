@@ -29,11 +29,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('favorites', [LibraryController::class, 'favorites']);
         Route::match(['put', 'delete'], 'favorites/{book}', [LibraryController::class, 'favorite']);
     });
-    Route::middleware('role:owner')->group(function () {
-        Route::patch('orders/{order}/status', [OrderController::class, 'status']);
-        Route::patch('orders/{order}/payment', [OrderController::class, 'payment']);
-        Route::post('orders/{order}/items/{item}/return', [OrderController::class, 'returned'])->whereNumber('item');
-    });
     Route::get('reports/{report}', [LibraryController::class, 'reports'])->whereIn('report', ['borrowed-books', 'orders'])->middleware('role:owner');
     Route::get('me', [MeController::class, 'show']);
     Route::patch('me', [MeController::class, 'update']);
@@ -42,6 +37,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('categories', [Owner\CategoryController::class, 'store']);
         Route::get('books', [Owner\BookController::class, 'index']);
         Route::post('books', [Owner\BookController::class, 'store']);
-        Route::get('orders', [OrderController::class, 'ownerIndex']);
+        Route::get('orders', [Owner\OrderController::class, 'index']);
+        Route::patch('orders/{order}/status', [Owner\OrderController::class, 'status']);
+        Route::patch('orders/{order}/payment', [Owner\OrderController::class, 'payment']);
+        Route::scopeBindings()->group(function () {
+            Route::delete('orders/{order}/items/{item}', [Owner\OrderItemController::class, 'destroy']);
+            Route::post('orders/{order}/items/{item}/return', [Owner\OrderItemController::class, 'returned']);
+        });
     });
 });

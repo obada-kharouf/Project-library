@@ -40,7 +40,7 @@ class ShipmentTest extends TestCase
                 ['book_id' => $this->second->id, 'return_date' => today()->addDay()->toDateString()],
             ],
         ])->assertCreated()->assertJsonPath('total', 2)->json();
-        $this->path = '/api/orders/'.$order['id'];
+        $this->path = '/api/owner/orders/'.$order['id'];
         $line = collect($order['items'])->firstWhere('book_id', $this->second->id);
         $this->returnPath = $this->path.'/items/'.$line['id'].'/return';
     }
@@ -53,7 +53,7 @@ class ShipmentTest extends TestCase
         Sanctum::actingAs($this->owner);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
         $this->assertDatabaseCount('library_notifications', 2);
-        $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
+        $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertUnprocessable();
         $this->artisan('library:remind')->assertSuccessful();
         Sanctum::actingAs($this->reader);
         $this->getJson('/api/notifications')->assertJsonCount(2, 'data')

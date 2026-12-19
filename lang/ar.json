@@ -5,7 +5,9 @@
     "Only preparing orders can be cancelled.": "يمكن إلغاء الطلب فقط عندما يكون قيد التحضير.",
     "A payment proof is accepted only for an unpaid transfer order.": "يُقبل إثبات الدفع فقط لطلب بالتحويل لم يُدفع بعد.",
     "Invalid transition.": "لا يمكن نقل الطلب إلى هذه الحالة.",
-    "Ship the order first.": "يجب شحن الطلب أولاً.",
+    "Only an unpaid order can be marked as paid.": "يمكن تأكيد الدفع فقط لطلب لم يُدفع بعد.",
+    "Items can be removed only from preparing orders.": "يمكن حذف الكتب فقط من طلب قيد التحضير.",
+    "The last item of an order cannot be removed.": "لا يمكن حذف آخر كتاب في الطلب.",
     "Confirm delivery first.": "يجب تأكيد الاستلام أولاً.",
     "(and :count more error)": "(وخطأ آخر)",
     "(and :count more errors)": "(وأخطاء أخرى عددها :count)"
