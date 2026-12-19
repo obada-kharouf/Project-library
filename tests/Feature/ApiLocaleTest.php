@@ -21,7 +21,7 @@ class ApiLocaleTest extends TestCase
             ->assertUnprocessable()->assertJsonPath('errors.phone.0', 'The phone field format is invalid.');
         $this->getJson('/api/me', $ar)->assertUnauthorized()->assertJsonPath('message', 'يرجى تسجيل الدخول أولاً.');
         Sanctum::actingAs(User::factory()->create());
-        $this->postJson('/api/books', [], $ar)->assertForbidden()
+        $this->postJson('/api/owner/books', [], $ar)->assertForbidden()
             ->assertJsonPath('message', 'ليس لديك صلاحية تنفيذ هذه العملية.');
         $this->postJson('/api/orders', ['payment_method' => 'transfer'], $ar)
             ->assertUnprocessable()->assertJsonPath('errors.payment_reference.0', 'حقل مرجع التحويل مطلوب عند اختيار التحويل.');

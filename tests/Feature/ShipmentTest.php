@@ -27,8 +27,8 @@ class ShipmentTest extends TestCase
         $this->travelTo(today()->setTime(8, 30));
         $this->reader = User::factory()->create();
         $this->owner = User::factory()->create(['role' => UserRole::Owner]);
-        $category = Category::create(['name' => 'Science']);
-        $details = ['author' => 'Noor', 'price' => '1.05', 'quantity' => 3, 'description' => 'Example'];
+        $category = Category::create(['key' => 'science', 'ar' => 'علوم', 'en' => 'Science']);
+        $details = ['author' => 'Noor', 'price' => 1, 'stock' => 3, 'desc_ar' => 'Example'];
         $this->book = $category->books()->create(['title' => 'Light'] + $details);
         $this->second = $category->books()->create(['title' => 'Sound'] + $details);
         Sanctum::actingAs($this->reader);
@@ -40,7 +40,7 @@ class ShipmentTest extends TestCase
                 ['book_id' => $this->book->id, 'quantity' => 2, 'due_date' => today()->addDays(3)->toDateString()],
                 ['book_id' => $this->second->id, 'quantity' => 1, 'due_date' => today()->addDay()->toDateString()],
             ],
-        ])->assertCreated()->assertJsonPath('total', '3.15')->json();
+        ])->assertCreated()->assertJsonPath('total', '3.00')->json();
         $this->path = '/api/orders/'.$order['id'];
         $line = collect($order['items'])->firstWhere('book_id', $this->second->id);
         $this->datePath = $this->path.'/items/'.$line['id'].'/due-date';
@@ -57,8 +57,8 @@ class ShipmentTest extends TestCase
         $this->patchJson($this->path.'/status', ['status' => 'shipped'], ['Accept-Language' => 'ar'])
             ->assertConflict()->assertJsonFragment(['message' => __('All due dates must be after the shipping date.', [], 'ar')]);
         $this->getJson($this->path)->assertJsonPath('status', 'preparing')->assertJsonPath('shipped_at', null);
-        $this->assertSame(3, $this->book->fresh()->quantity);
-        $this->assertSame(3, $this->second->fresh()->quantity);
+        $this->assertSame(3, $this->book->fresh()->stock);
+        $this->assertSame(3, $this->second->fresh()->stock);
         $this->assertDatabaseCount('library_notifications', 1);
 
         $data = ['due_date' => today()->addDays(5)->toDateString()];
@@ -72,8 +72,8 @@ class ShipmentTest extends TestCase
             ->assertJsonPath('due_date', $data['due_date'])->assertJsonPath('quantity', 1);
         Sanctum::actingAs($this->owner);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
-        $this->assertSame(1, $this->book->fresh()->quantity);
-        $this->assertSame(2, $this->second->fresh()->quantity);
+        $this->assertSame(1, $this->book->fresh()->stock);
+        $this->assertSame(2, $this->second->fresh()->stock);
         Sanctum::actingAs($this->reader);
         $this->patchJson($this->datePath, $data)->assertConflict();
     }

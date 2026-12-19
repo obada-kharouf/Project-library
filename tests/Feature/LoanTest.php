@@ -19,8 +19,8 @@ class LoanTest extends TestCase
         $reader = User::factory()->create();
         $owner = User::factory()->create(['role' => UserRole::Owner]);
         $other = User::factory()->create();
-        $category = Category::create(['name' => 'Fiction']);
-        $books = collect(['First', 'Second'])->map(fn ($name) => Book::create(['title' => $name, 'category_id' => $category->id, 'author' => 'A', 'price' => '1.05', 'quantity' => 1, 'description' => 'Sample']));
+        $category = Category::create(['key' => 'fiction', 'ar' => 'خيال', 'en' => 'Fiction']);
+        $books = collect(['First', 'Second'])->map(fn ($name) => Book::create(['title' => $name, 'category_id' => $category->id, 'author' => 'A', 'price' => 1, 'stock' => 1, 'desc_ar' => 'Sample']));
         Sanctum::actingAs($reader);
         $items = $books->map(fn ($b, $i) => ['book_id' => $b->id, 'quantity' => 1, 'due_date' => today()->addDays($i ? 3 : 1)->toDateString()])->all();
         $request = ['location' => 'Campus', 'payment_method' => 'cash', 'items' => $items, 'total' => 0];
@@ -29,7 +29,7 @@ class LoanTest extends TestCase
         $invalid['items'][0]['due_date'] = today()->toDateString();
         $this->postJson('/api/orders', $invalid)->assertUnprocessable();
         $this->postJson('/api/orders', ['payment_method' => 'transfer'] + $request)->assertUnprocessable();
-        $order = $this->postJson('/api/orders', $request)->assertCreated()->assertJsonPath('total', '2.10')->assertJsonPath('status', 'preparing')->json();
+        $order = $this->postJson('/api/orders', $request)->assertCreated()->assertJsonPath('total', '2.00')->assertJsonPath('status', 'preparing')->json();
         $path = '/api/orders/'.$order['id'];
         $second = $this->postJson('/api/orders', $request)->assertCreated()->json('id');
         $this->getJson('/api/orders')->assertJsonCount(2, 'data');
@@ -47,9 +47,9 @@ class LoanTest extends TestCase
         $this->patchJson($path.'/status', ['status' => 'received'])->assertForbidden();
         $this->patchJson($path.'/payment', ['payment_status' => 'paid'])->assertForbidden();
         $this->postJson($path.'/items/'.$order['items'][0]['id'].'/return')->assertForbidden();
-        $this->postJson('/api/categories', ['name' => 'Unauthorized'])->assertForbidden();
+        $this->postJson('/api/owner/categories', ['key' => 'x', 'ar' => 'x', 'en' => 'x'])->assertForbidden();
         $this->patchJson('/api/books/'.$books[0]->id, ['quantity' => 999])->assertStatus(405);
-        $this->assertEquals(1, $books[0]->fresh()->quantity);
+        $this->assertEquals(1, $books[0]->fresh()->stock);
         $this->assertDatabaseHas('orders', ['id' => $order['id'], 'payment_status' => 'unpaid', 'status' => 'preparing']);
         $this->getJson('/api/orders')->assertJsonCount(0, 'data');
         Sanctum::actingAs($owner);
@@ -58,7 +58,7 @@ class LoanTest extends TestCase
         $this->patchJson($path.'/status', ['status' => 'shipped'])->assertOk();
         $this->patchJson($path.'/status', ['status' => 'shipped'])->assertOk();
         $this->patchJson('/api/orders/'.$second.'/status', ['status' => 'shipped'])->assertConflict();
-        $this->assertEquals(0, $books[0]->fresh()->quantity);
+        $this->assertEquals(0, $books[0]->fresh()->stock);
         $this->patchJson($path.'/payment', ['payment_status' => 'paid'])->assertOk()->assertJsonPath('payment_status', 'paid');
         $period = '?from='.today()->toDateString().'&to='.today()->toDateString();
         $this->getJson('/api/reports/orders'.$period)->assertJsonPath('total', 2)->assertJsonPath('by_status.shipped', 1);
@@ -76,7 +76,7 @@ class LoanTest extends TestCase
         $line = $path.'/items/'.$order['items'][0]['id'].'/return';
         $this->postJson($line)->assertOk();
         $this->postJson($line)->assertOk();
-        $this->assertEquals(1, $books[0]->fresh()->quantity);
+        $this->assertEquals(1, $books[0]->fresh()->stock);
         Sanctum::actingAs($other);
         $this->getJson('/api/me/archive')->assertJsonCount(0,'data');
     }

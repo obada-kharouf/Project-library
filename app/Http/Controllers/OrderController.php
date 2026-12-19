@@ -45,11 +45,11 @@ class OrderController extends Controller
             $cents = 0;
             foreach ($data['items'] as $line) {
                 $book = $books->get($line['book_id']);
-                if (! $book || $book->quantity < $line['quantity']) {
+                if (! $book || $book->stock < $line['quantity']) {
                     throw ValidationException::withMessages(['items' => __('Insufficient stock.')]);
                 }
                 $line['price'] = $book->price;
-                $cents += (int) str_replace('.', '', $book->price) * $line['quantity'];
+                $cents += $book->price * 100 * $line['quantity'];
                 $lines[] = $line;
             }
             $order = Order::create(['user_id' => $r->user()->id, 'location' => $data['location'], 'payment_method' => $data['payment_method'],
@@ -87,8 +87,8 @@ class OrderController extends Controller
                 );
                 foreach ($items as $item) {
                     $book = $books[$item->book_id];
-                    abort_if($book->quantity < $item->quantity, 409, __('Insufficient stock.'));
-                    $book->decrement('quantity', $item->quantity);
+                    abort_if($book->stock < $item->quantity, 409, __('Insufficient stock.'));
+                    $book->decrement('stock', $item->quantity);
                     DueReminder::onShipment($item, $order->user_id, $book->title, $shippedAt);
                 }
                 $order->shipped_at = $shippedAt;
@@ -139,7 +139,7 @@ class OrderController extends Controller
             $line = $order->items()->whereKey($item)->lockForUpdate()->firstOrFail();
             abort_unless($order->status === 'received', 409, __('Confirm delivery first.'));
             if (! $line->returned_at) {
-                Book::whereKey($line->book_id)->increment('quantity', $line->quantity);
+                Book::whereKey($line->book_id)->increment('stock', $line->quantity);
                 $line->returned_at = now();
                 $line->save();
             }
