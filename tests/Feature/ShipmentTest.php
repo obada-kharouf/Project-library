@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\Book;
 use App\Models\Category;
 use App\Models\User;
@@ -25,13 +26,13 @@ class ShipmentTest extends TestCase
         parent::setUp();
         $this->travelTo(today()->setTime(8, 30));
         $this->reader = User::factory()->create();
-        $this->owner = User::factory()->create(['role' => 'owner']);
+        $this->owner = User::factory()->create(['role' => UserRole::Owner]);
         $category = Category::create(['name' => 'Science']);
         $details = ['author' => 'Noor', 'price' => '1.05', 'quantity' => 3, 'description' => 'Example'];
         $this->book = $category->books()->create(['title' => 'Light'] + $details);
         $this->second = $category->books()->create(['title' => 'Sound'] + $details);
         Sanctum::actingAs($this->reader);
-        $order = $this->postJson('/api/v1/orders', [
+        $order = $this->postJson('/api/orders', [
             'location' => 'Campus',
             'payment_method' => 'transfer',
             'payment_reference' => 'TEST-123',
@@ -40,16 +41,16 @@ class ShipmentTest extends TestCase
                 ['book_id' => $this->second->id, 'quantity' => 1, 'due_date' => today()->addDay()->toDateString()],
             ],
         ])->assertCreated()->assertJsonPath('total', '3.15')->json();
-        $this->path = '/api/v1/orders/'.$order['id'];
+        $this->path = '/api/orders/'.$order['id'];
         $line = collect($order['items'])->firstWhere('book_id', $this->second->id);
         $this->datePath = $this->path.'/items/'.$line['id'].'/due-date';
     }
 
-    public function test_stale_order_is_blocked_until_its_borrower_corrects_the_date(): void
+    public function test_stale_order_is_blocked_until_its_reader_corrects_the_date(): void
     {
         Sanctum::actingAs($this->owner);
         $this->getJson($this->path)->assertJsonPath('payment_reference', 'TEST-123');
-        $this->getJson('/api/v1/orders')->assertJsonPath('data.0.payment_reference', 'TEST-123');
+        $this->getJson('/api/orders')->assertJsonPath('data.0.payment_reference', 'TEST-123');
         $this->travel(1)->days();
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertConflict();
         $this->travel(1)->days();
@@ -88,12 +89,12 @@ class ShipmentTest extends TestCase
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
         $this->artisan('library:remind')->assertSuccessful();
         Sanctum::actingAs($this->reader);
-        $this->getJson('/api/v1/notifications')->assertJsonCount(2, 'data')
+        $this->getJson('/api/notifications')->assertJsonCount(2, 'data')
             ->assertJsonFragment(['days_remaining' => 1, 'title' => 'Sound'])
             ->assertJsonFragment(['days_remaining' => 3, 'title' => 'Light']);
         $this->travel(2)->days();
         $this->artisan('library:remind')->assertSuccessful();
-        $this->getJson('/api/v1/notifications')->assertJsonCount(3, 'data')
+        $this->getJson('/api/notifications')->assertJsonCount(3, 'data')
             ->assertJsonPath('data.0.data.days_remaining', 1)->assertJsonPath('data.0.data.title', 'Light');
     }
 
@@ -107,6 +108,6 @@ class ShipmentTest extends TestCase
         $this->travelTo(today()->setTime(9, 0));
         $this->artisan('library:remind')->assertSuccessful();
         Sanctum::actingAs($this->reader);
-        $this->getJson('/api/v1/notifications')->assertJsonCount(1, 'data')->assertJsonPath('data.0.data.title', 'Light');
+        $this->getJson('/api/notifications')->assertJsonCount(1, 'data')->assertJsonPath('data.0.data.title', 'Light');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\Book;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -15,7 +16,7 @@ class OrderController extends Controller
 {
     public function index(Request $r)
     {
-        return Order::with('items.book')->when($r->user()->role !== 'owner', fn ($q) => $q->where('user_id', $r->user()->id))->latest('id')->paginate(30);
+        return Order::with('items.book')->when($r->user()->role !== UserRole::Owner, fn ($q) => $q->where('user_id', $r->user()->id))->latest('id')->paginate(30);
     }
 
     public function show(Request $r, Order $order)
@@ -27,12 +28,12 @@ class OrderController extends Controller
 
     private function authorizeView(Request $r, Order $order): void
     {
-        abort_unless($r->user()->role === 'owner' || $r->user()->id == $order->user_id, 403);
+        abort_unless($r->user()->role === UserRole::Owner || $r->user()->id == $order->user_id, 403);
     }
 
     public function store(Request $r)
     {
-        abort_unless($r->user()->role === 'borrower', 403);
+        abort_unless($r->user()->role === UserRole::Reader, 403);
         $data = $r->validate(['location' => 'required|string|max:255', 'payment_method' => 'required|in:cash,transfer',
             'payment_reference' => 'required_if:payment_method,transfer|nullable|string|max:255',
             'items' => 'required|array|list|min:1|max:50', 'items.*.book_id' => 'required|integer|distinct|exists:books,id',
@@ -54,7 +55,7 @@ class OrderController extends Controller
             $order = Order::create(['user_id' => $r->user()->id, 'location' => $data['location'], 'payment_method' => $data['payment_method'],
                 'payment_reference' => $data['payment_reference'] ?? null, 'total' => sprintf('%d.%02d', intdiv($cents, 100), $cents % 100)]);
             $order->items()->createMany($lines);
-            foreach (User::where('role', 'owner')->pluck('id') as $owner) {
+            foreach (User::where('role', UserRole::Owner)->pluck('id') as $owner) {
                 DB::table('library_notifications')->insert(['user_id' => $owner, 'event_key' => 'order:'.$order->id,
                     'data' => json_encode(['type' => 'new_order', 'order_id' => $order->id]), 'created_at' => now()]);
             }
@@ -67,7 +68,7 @@ class OrderController extends Controller
     {
         $this->authorizeView($r, $order);
         $target = $r->validate(['status' => 'required|in:shipped,received'])['status'];
-        abort_if($target === 'shipped' && $r->user()->role !== 'owner', 403);
+        abort_if($target === 'shipped' && $r->user()->role !== UserRole::Owner, 403);
 
         return DB::transaction(function () use ($order, $target) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
