@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\SetApiLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -17,10 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(SetApiLocale::class);
+        $middleware->alias(['role' => EnsureRole::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {
-            if ($request->is('api/*') && app()->isLocale('ar') && $response instanceof JsonResponse) {
+            if ($request->is('api/*') && app()->isLocale('ar') && $response instanceof JsonResponse
+                && ! preg_match('/\p{Arabic}/u', (string) ($response->getData(true)['message'] ?? ''))) {
                 $message = match ($response->getStatusCode()) {
                     401 => 'يرجى تسجيل الدخول أولاً.',
                     403 => 'ليس لديك صلاحية تنفيذ هذه العملية.',

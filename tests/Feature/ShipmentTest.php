@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\Book;
 use App\Models\Category;
 use App\Models\User;
@@ -18,63 +19,30 @@ class ShipmentTest extends TestCase
     private Book $book;
     private Book $second;
     private string $path;
-    private string $datePath;
+    private string $returnPath;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->travelTo(today()->setTime(8, 30));
         $this->reader = User::factory()->create();
-        $this->owner = User::factory()->create(['role' => 'owner']);
-        $category = Category::create(['name' => 'Science']);
-        $details = ['author' => 'Noor', 'price' => '1.05', 'quantity' => 3, 'description' => 'Example'];
+        $this->owner = User::factory()->create(['role' => UserRole::Owner]);
+        $category = Category::create(['key' => 'science', 'ar' => 'علوم', 'en' => 'Science']);
+        $details = ['author' => 'Noor', 'price' => 1, 'stock' => 3, 'desc_ar' => 'Example'];
         $this->book = $category->books()->create(['title' => 'Light'] + $details);
         $this->second = $category->books()->create(['title' => 'Sound'] + $details);
         Sanctum::actingAs($this->reader);
-        $order = $this->postJson('/api/v1/orders', [
-            'location' => 'Campus',
+        $order = $this->postJson('/api/orders', [
+            'address' => 'Campus',
             'payment_method' => 'transfer',
-            'payment_reference' => 'TEST-123',
             'items' => [
-                ['book_id' => $this->book->id, 'quantity' => 2, 'due_date' => today()->addDays(3)->toDateString()],
-                ['book_id' => $this->second->id, 'quantity' => 1, 'due_date' => today()->addDay()->toDateString()],
+                ['book_id' => $this->book->id, 'return_date' => today()->addDays(3)->toDateString()],
+                ['book_id' => $this->second->id, 'return_date' => today()->addDay()->toDateString()],
             ],
-        ])->assertCreated()->assertJsonPath('total', '3.15')->json();
-        $this->path = '/api/v1/orders/'.$order['id'];
+        ])->assertCreated()->assertJsonPath('total', 2)->json();
+        $this->path = '/api/owner/orders/'.$order['id'];
         $line = collect($order['items'])->firstWhere('book_id', $this->second->id);
-        $this->datePath = $this->path.'/items/'.$line['id'].'/due-date';
-    }
-
-    public function test_stale_order_is_blocked_until_its_borrower_corrects_the_date(): void
-    {
-        Sanctum::actingAs($this->owner);
-        $this->getJson($this->path)->assertJsonPath('payment_reference', 'TEST-123');
-        $this->getJson('/api/v1/orders')->assertJsonPath('data.0.payment_reference', 'TEST-123');
-        $this->travel(1)->days();
-        $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertConflict();
-        $this->travel(1)->days();
-        $this->patchJson($this->path.'/status', ['status' => 'shipped'], ['Accept-Language' => 'ar'])
-            ->assertConflict()->assertJsonFragment(['message' => __('All due dates must be after the shipping date.', [], 'ar')]);
-        $this->getJson($this->path)->assertJsonPath('status', 'preparing')->assertJsonPath('shipped_at', null);
-        $this->assertSame(3, $this->book->fresh()->quantity);
-        $this->assertSame(3, $this->second->fresh()->quantity);
-        $this->assertDatabaseCount('library_notifications', 1);
-
-        $data = ['due_date' => today()->addDays(5)->toDateString()];
-        $this->patchJson($this->datePath, $data)->assertForbidden();
-        Sanctum::actingAs(User::factory()->create());
-        $this->patchJson($this->datePath, $data)->assertForbidden();
-        Sanctum::actingAs($this->reader);
-        $this->patchJson($this->datePath, ['due_date' => today()->toDateString()])->assertUnprocessable();
-        $this->patchJson($this->path.'/items/999999/due-date', $data)->assertNotFound();
-        $this->patchJson($this->datePath, $data + ['quantity' => 10])->assertOk()
-            ->assertJsonPath('due_date', $data['due_date'])->assertJsonPath('quantity', 1);
-        Sanctum::actingAs($this->owner);
-        $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
-        $this->assertSame(1, $this->book->fresh()->quantity);
-        $this->assertSame(2, $this->second->fresh()->quantity);
-        Sanctum::actingAs($this->reader);
-        $this->patchJson($this->datePath, $data)->assertConflict();
+        $this->returnPath = $this->path.'/items/'.$line['id'].'/return';
     }
 
     public function test_shipment_after_the_daily_run_sends_each_due_reminder_once(): void
@@ -84,16 +52,16 @@ class ShipmentTest extends TestCase
         $this->travel(1)->hours();
         Sanctum::actingAs($this->owner);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
-        $this->assertDatabaseCount('library_notifications', 3);
-        $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
+        $this->assertDatabaseCount('library_notifications', 2);
+        $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertUnprocessable();
         $this->artisan('library:remind')->assertSuccessful();
         Sanctum::actingAs($this->reader);
-        $this->getJson('/api/v1/notifications')->assertJsonCount(2, 'data')
+        $this->getJson('/api/notifications')->assertJsonCount(2, 'data')
             ->assertJsonFragment(['days_remaining' => 1, 'title' => 'Sound'])
             ->assertJsonFragment(['days_remaining' => 3, 'title' => 'Light']);
         $this->travel(2)->days();
         $this->artisan('library:remind')->assertSuccessful();
-        $this->getJson('/api/v1/notifications')->assertJsonCount(3, 'data')
+        $this->getJson('/api/notifications')->assertJsonCount(3, 'data')
             ->assertJsonPath('data.0.data.days_remaining', 1)->assertJsonPath('data.0.data.title', 'Light');
     }
 
@@ -101,12 +69,12 @@ class ShipmentTest extends TestCase
     {
         Sanctum::actingAs($this->owner);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
-        $this->assertDatabaseCount('library_notifications', 1);
+        $this->assertDatabaseCount('library_notifications', 0);
         $this->patchJson($this->path.'/status', ['status' => 'received'])->assertOk();
-        $this->postJson(str_replace('due-date', 'return', $this->datePath))->assertOk();
+        $this->postJson($this->returnPath)->assertOk();
         $this->travelTo(today()->setTime(9, 0));
         $this->artisan('library:remind')->assertSuccessful();
         Sanctum::actingAs($this->reader);
-        $this->getJson('/api/v1/notifications')->assertJsonCount(1, 'data')->assertJsonPath('data.0.data.title', 'Light');
+        $this->getJson('/api/notifications')->assertJsonCount(1, 'data')->assertJsonPath('data.0.data.title', 'Light');
     }
 }

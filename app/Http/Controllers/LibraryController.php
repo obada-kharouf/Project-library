@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Models\Book;
 use App\Models\Order;
 use Carbon\CarbonImmutable;
@@ -44,13 +45,13 @@ class LibraryController extends Controller
         $end = CarbonImmutable::parse($period['to'])->addDay();
         if ($report === 'borrowed-books') {
             $count = DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
-                ->where('shipped_at', '>=', $start)->where('shipped_at', '<', $end)->sum('order_items.quantity');
+                ->where('shipped_at', '>=', $start)->where('shipped_at', '<', $end)->count();
 
             return $period + ['copies' => (int) $count];
         }
         $counts = Order::where('created_at', '>=', $start)->where('created_at', '<', $end)->selectRaw('status, count(*) as amount')
             ->groupBy('status')->pluck('amount', 'status')->all();
 
-        return $period + ['total' => array_sum($counts), 'by_status' => $counts + ['preparing' => 0, 'shipped' => 0, 'received' => 0]];
+        return $period + ['total' => array_sum($counts), 'by_status' => $counts + array_fill_keys(array_column(OrderStatus::cases(), 'value'), 0)];
     }
 }

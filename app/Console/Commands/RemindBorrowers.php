@@ -19,7 +19,7 @@ class RemindBorrowers extends Command
         foreach (DueReminder::DAYS as $days) {
             $query = DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
                 ->join('books', 'books.id', '=', 'order_items.book_id')->whereNotNull('shipped_at')
-                ->whereNull('returned_at')->where('due_date', $today->addDays($days)->toDateString())
+                ->whereNull('returned_at')->where('return_date', $today->addDays($days)->toDateString())
                 ->select('order_items.id', 'orders.user_id', 'books.title');
             foreach ($query->lazyById(200, 'order_items.id', 'id') as $row) {
                 DB::transaction(function () use ($row, $days) {

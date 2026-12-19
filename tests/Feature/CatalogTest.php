@@ -2,40 +2,43 @@
 
 namespace Tests\Feature;
 
-use App\Models\Category;
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class CatalogTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_phone_session_and_catalog_permissions(): void
+    public function test_owner_creates_catalog_and_public_search_finds_it(): void
     {
-        $account = ['name' => 'Reader', 'phone' => '00 963 (999) 000001', 'password' => 'reader-demo', 'role' => 'owner'];
-        $this->postJson('/api/v1/auth/register', $account)->assertCreated()->assertJsonPath('user.phone', '+963999000001')->assertJsonPath('user.role', 'borrower');
-        $account['phone'] = '+963999000001';
-        $this->postJson('/api/v1/auth/register', $account)->assertUnprocessable()->assertJsonValidationErrors('phone');
-        $token = $this->postJson('/api/v1/auth/login', $account)->assertOk()->json('token');
-        $headers = ['Authorization' => 'Bearer '.$token];
-        $this->postJson('/api/v1/books', [], $headers)->assertForbidden();
-        $this->postJson('/api/v1/auth/logout', [], $headers)->assertNoContent();
-        $this->app['auth']->forgetGuards();
-        $this->getJson('/api/v1/me', $headers)->assertUnauthorized();
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Owner]));
+        $this->postJson('/api/owner/categories', ['key' => 'science', 'ar' => 'علوم', 'en' => 'Science'])
+            ->assertCreated()->assertJson(['key' => 'science', 'ar' => 'علوم', 'en' => 'Science']);
+        $this->postJson('/api/owner/books', [
+            'title' => 'Optics', 'author' => 'Noor', 'category' => 'science', 'price' => 9500, 'stock' => 0, 'desc_ar' => 'ضوء',
+        ])->assertCreated()->assertJsonPath('category', 'science')->assertJsonPath('cover', null);
 
-        $owner = User::factory()->create(['role' => 'owner']);
-        $headers = ['Authorization' => 'Bearer '.$owner->createToken('test')->plainTextToken];
-        $category = Category::create(['name' => 'Science']);
-        $data = ['category_id' => $category->id, 'title' => 'Optics', 'author' => 'Author', 'price' => '9.50', 'quantity' => 2, 'description' => 'Light'];
-        $id = $this->postJson('/api/v1/books', $data, $headers)->assertCreated()->json('id');
-        $this->postJson('/api/v1/books', ['quantity' => 0] + $data, $headers)->assertCreated();
-        $other = Category::create(['name' => 'History']);
-        $this->postJson('/api/v1/books', ['category_id' => $other->id] + $data, $headers)->assertCreated();
-        $this->getJson('/api/v1/books?category_id='.$category->id)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
-        $this->getJson('/api/v1/books?search=Author')->assertOk()->assertJsonCount(2, 'data');
-        $this->getJson('/api/v1/books?search=Optics')->assertOk()->assertJsonCount(2, 'data');
-        $this->getJson('/api/v1/categories?search=Sci')->assertOk()->assertJsonCount(1, 'data');
-        $this->getJson('/api/v1/books/'.$id)->assertOk()->assertJson($data);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/books?search=Sci&category=science&sort=topRated')->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.title', 'Optics')->assertJsonPath('0.price', 9500)->assertJsonPath('0.stock', 0)
+            ->assertJsonPath('0.category', 'science')->assertJsonPath('0.cover', null);
+        $this->getJson('/api/books?category=missing')->assertOk()->assertExactJson([]);
+        $this->getJson('/api/books/999')->assertNotFound();
+    }
+
+    public function test_empty_or_missing_optional_numbers_fall_back_to_zero(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Owner]));
+        $this->postJson('/api/owner/categories', ['key' => 'science', 'ar' => 'علوم', 'en' => 'Science'])->assertCreated();
+
+        $this->post('/api/owner/books', [
+            'title' => 'Optics', 'author' => 'Noor', 'category' => 'science', 'price' => '0', 'stock' => '0', 'desc_ar' => 'ضوء',
+            'pages' => '', 'rating' => '',
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('price', 0)->assertJsonPath('stock', 0)
+            ->assertJsonPath('pages', 0)->assertJsonPath('year', 0)->assertJsonPath('rating', 0);
     }
 }
