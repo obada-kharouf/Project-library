@@ -12,7 +12,7 @@ class VerifyOtpAction
 
     public function __invoke(string $phone, string $code): User
     {
-        $user = User::where('phone', $phone)->first();
+        $user = User::where('phone', $phone)->whereNull('email_verified_at')->first();
         $invalid = ValidationException::withMessages(['code' => __('auth.otp_invalid')]);
 
         if (! $user || $user->otp_code === null) {
