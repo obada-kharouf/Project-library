@@ -55,6 +55,11 @@ class User extends Authenticatable
         ];
     }
 
+    public function favoriteBooks()
+    {
+        return $this->belongsToMany(Book::class, 'favorites');
+    }
+
     /** Generate a fresh 6-digit OTP (valid 10 minutes) and return it. */
     public function issueOtp(): string
     {

@@ -13,7 +13,7 @@ Headers
   Accept-Language: ar | en                 language of messages; ar-SY style tags work; default is APP_LOCALE (en)
 
 Data
-  Keys are snake_case. There is no "data" wrapper, except in the two paginated lists (section 9).
+  Keys are snake_case. There is no "data" wrapper, except in the paginated notifications list (section 10).
   IDs and prices are integers (prices in Syrian pounds). Dates are YYYY-MM-DD.
   Timestamps are ISO 8601. The server timezone is UTC, so "today" below means the UTC date.
 
@@ -247,32 +247,46 @@ date of every shipped item that is not returned. Shipping at or after 09:00 reco
 immediately. Each reminder is recorded once.
 
 
-9. TEMPORARY, TO BE REWORKED IN E1 / E2 / E4
+9. FAVORITES, TRENDING AND OWNER REPORT
 
-The routes in this section are documented as they behave today. Their paths and shapes will change, so do
-not build on them yet.
+Period filter (trending and the orders report)
+  ?from=YYYY-MM-DD&to=YYYY-MM-DD, both optional and independent (either may be sent alone), both days
+  included. A missing side is open. to before from gives 422. Orders are filtered by created_at.
 
-Paginated responses: 50 per page, ?page=N:
+GET /favorites                                                                        A
+  200 [book]. The user's own favorites as a plain array of book objects (section 2), ordered by book id.
+
+POST /favorites/{bookId}                                                              A
+  204. Adds the book; repeating it is still 204.
+  Errors: 404 unknown book
+
+DELETE /favorites/{bookId}                                                            A
+  204. Removes the book; also 204 when it was not a favorite.
+  Errors: 404 unknown book
+
+GET /stats/trending?from=&to=                                                         A
+  200 [{book, count}]
+  count = number of order items for that book in orders created in the period.
+  Sorted by count descending, then book id. [] when there is nothing.
+  Errors: 422
+
+GET /owner/reports/orders?from=&to=                                                   O
+  200 {from, to, total, by_status: {preparing, shipped, received}, by_payment_status: {unpaid, paid}}
+  Counts orders created in the period. Every key is always present (0 when empty).
+  from/to are echoed back, null when not sent.
+  Errors: 422
+
+
+10. TEMPORARY, TO BE REWORKED IN E1
+
+The route in this section is documented as it behaves today. Its path and shape will change, so do
+not build on it yet.
+
+Paginated response: 50 per page, ?page=N:
   {current_page, data: [...], first_page_url, from, last_page, last_page_url, links, next_page_url,
    path, per_page, prev_page_url, to, total}
 
-9.1 Favorites (temporary, to be reworked in E2)
-
-GET /favorites                                                                        R
-  200 paginated list, ordered by book id. Each entry is the raw book record, NOT the book object of
-  section 2: {id, category_id, title, author, stock, price, desc_ar, created_at, updated_at, title_ar,
-  author_ar, cover (stored path, not a URL), desc_en, rating (string), pages, year, publisher_en,
-  publisher_ar, category: {id, key, ar, en, created_at, updated_at}}
-
-PUT /favorites/{bookId}                                                               R
-  204. Adds the book; repeating it is harmless. There is no POST.
-  Errors: 404 unknown book
-
-DELETE /favorites/{bookId}                                                            R
-  204. Removes the book; repeating it is harmless.
-  Errors: 404 unknown book
-
-9.2 Notifications (temporary, to be reworked in E1)
+Notifications (temporary, to be reworked in E1)
 
 GET /notifications                                                                    A
   200 paginated list of the user's own rows, newest first:
@@ -282,18 +296,3 @@ GET /notifications                                                              
   data = {type: "due_reminder", book_id, title, order_id, due_date, days_remaining}
   data.due_date is the item's return date. There is no title/body text, no read flag, and there are no
   "read" or "read-all" routes. No welcome, order, shipping or payment notifications are created.
-
-9.3 Reports (temporary, to be reworked in E4)
-
-GET /reports/orders?from=&to=                                                         O
-  200 {from, to, total, by_status: {preparing, shipped, received}}
-  Counts orders created in the period.
-
-GET /reports/borrowed-books?from=&to=                                                 O
-  200 {from, to, copies}
-  Counts items of orders shipped in the period.
-
-  For both: from and to are required (YYYY-MM-DD), to >= from, both days included.
-  Errors: 404 any other report name, 422
-
-There is no trending route (GET /stats/trending) yet.
