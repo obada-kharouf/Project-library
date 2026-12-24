@@ -1211,7 +1211,7 @@
           ]
         },
         {
-          "name": "Reports (temporary, to be reworked in E4)",
+          "name": "Reports",
           "item": [
             {
               "name": "Orders report",
@@ -1228,11 +1228,12 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/reports/orders?from={{from}}&to={{to}}",
+                  "raw": "{{baseUrl}}/owner/reports/orders?from={{from}}&to={{to}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
+                    "owner",
                     "reports",
                     "orders"
                   ],
@@ -1246,43 +1247,8 @@
                       "value": "{{to}}"
                     }
                   ]
-                }
-              }
-            },
-            {
-              "name": "Borrowed books report",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Accept-Language",
-                    "value": "en"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/reports/borrowed-books?from={{from}}&to={{to}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "reports",
-                    "borrowed-books"
-                  ],
-                  "query": [
-                    {
-                      "key": "from",
-                      "value": "{{from}}"
-                    },
-                    {
-                      "key": "to",
-                      "value": "{{to}}"
-                    }
-                  ]
-                }
+                },
+                "description": "Owner only. from and to are optional (YYYY-MM-DD, both days included); either one may be sent alone. 200 {from, to, total, by_status: {preparing, shipped, received}, by_payment_status: {unpaid, paid}}, every key present, 0 when empty."
               }
             }
           ]
@@ -1546,12 +1512,12 @@
       ]
     },
     {
-      "name": "Extras (temporary, to be reworked in E1/E2)",
+      "name": "Extras (notifications: temporary, to be reworked in E1)",
       "item": [
         {
           "name": "Add favorite",
           "request": {
-            "method": "PUT",
+            "method": "POST",
             "header": [
               {
                 "key": "Accept",
@@ -1572,7 +1538,7 @@
                 "{{bookId}}"
               ]
             },
-            "description": "Temporary, to be reworked in E2. Reader token."
+            "description": "Any logged-in user. 204, also when the book is already a favorite. 404 unknown book."
           }
         },
         {
@@ -1598,7 +1564,7 @@
                 "favorites"
               ]
             },
-            "description": "Temporary, to be reworked in E2. Paginated raw book records."
+            "description": "Any logged-in user. 200 plain array of book objects, ordered by book id."
           }
         },
         {
@@ -1625,7 +1591,44 @@
                 "{{bookId}}"
               ]
             },
-            "description": "Temporary, to be reworked in E2."
+            "description": "Any logged-in user. 204, also when the book was not a favorite. 404 unknown book."
+          }
+        },
+        {
+          "name": "Trending books",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/stats/trending?from={{from}}&to={{to}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stats",
+                "trending"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{from}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to}}"
+                }
+              ]
+            },
+            "description": "Any logged-in user. from and to are optional (YYYY-MM-DD, both days included). 200 [{book, count}]: count = order items per book for orders created in the period, count descending then book id. [] when empty."
           }
         },
         {

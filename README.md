@@ -40,12 +40,12 @@ DB_PASSWORD=كلمة_مرور_MySQL
 composer install
 php artisan key:generate
 php artisan migrate
-php artisan db:seed --class=CatalogDemoSeeder
+php artisan db:seed
 php artisan storage:link
 php artisan serve
 ```
 
-العنوان المحلي: `http://127.0.0.1:8000/api`. يضيف الـSeeder تصنيفين وأربعة كتب تجريبية، وإعادة تشغيله تعيد هذه الكتب إلى قيمها الأصلية (ومنها المخزون). الأمر `storage:link` ضروري لظهور صور الأغلفة وإثباتات الدفع.
+العنوان المحلي: `http://127.0.0.1:8000/api`. يضيف `db:seed` بيانات تجريبية: 6 تصنيفات و30 كتاباً وحسابات وطلبات ومفضلة (انظر [الحسابات التجريبية](#الحسابات-التجريبية)). الأمر `storage:link` ضروري لظهور صور الأغلفة وإثباتات الدفع.
 
 ## البديل: XAMPP
 
@@ -55,12 +55,24 @@ php artisan serve
 composer install
 php artisan config:clear
 php artisan library:setup-xampp
-php artisan db:seed --class=CatalogDemoSeeder
+php artisan db:seed
 php artisan storage:link
 php artisan serve
 ```
 
 ينشئ `library:setup-xampp` ملف `.env` إن لم يوجد، ويضبط الاتصال `mariadb` وقاعدة `project_library` ومفتاح التطبيق إن كان فارغاً، وينفّذ الترحيلات المعلقة. يحفظ نسخة من `.env` السابق قبل تغييره. إذا كان لحساب `root` كلمة مرور فاضبط `DB_USERNAME` و`DB_PASSWORD` في `.env` قبل تشغيله.
+
+## الحسابات التجريبية
+
+ينشئها `php artisan db:seed`، وكلمة المرور لكل منها `password`، والدخول برقم الهاتف:
+
+- القارئ الأول: `0930000001` (`reader1@example.com`)، وله ستة طلبات تغطي كل الحالات.
+- القارئ الثاني: `0930000002` (`reader2@example.com`)، وله ثمانية طلبات.
+- المالك: `0930000009` (`owner@example.com`)، ويُنشأ فقط إن لم يوجد أي مالك.
+
+إعادة التشغيل لا تكرر البيانات: تعيد طلبات القارئين التجريبيين ومفضلتهما فقط، وتعيد كتب العرض إلى قيمها الأصلية (ومنها المخزون). التواريخ محسوبة نسبةً إلى يوم التشغيل، فأعد تشغيله يوم العرض. هذه الحسابات للتطوير والعرض فقط.
+
+إذا أنشأ الـSeeder المالك التجريبي فاستخدم بريداً آخر مع الأمر `library:owner` أدناه.
 
 ## إنشاء حساب المالك
 

@@ -37,9 +37,9 @@ class LoanTest extends TestCase
         $this->patchJson($ownerPath.'/payment', ['payment_status' => 'paid'])->assertForbidden();
         $this->patchJson($ownerPath.'/status', ['status' => 'received'])->assertForbidden();
         $favorite = '/api/favorites/'.$books[0]->id;
-        $this->putJson($favorite)->assertNoContent();
-        $this->putJson($favorite)->assertNoContent();
-        $this->getJson('/api/favorites')->assertJsonCount(1, 'data');
+        $this->postJson($favorite)->assertNoContent();
+        $this->postJson($favorite)->assertNoContent();
+        $this->getJson('/api/favorites')->assertJsonCount(1);
         $this->deleteJson($favorite)->assertNoContent();
         $this->patchJson('/api/me', ['name' => 'New name', 'role' => UserRole::Owner])->assertOk()->assertJsonPath('name', 'New name')->assertJsonPath('role', 'reader');
         Sanctum::actingAs($other);
@@ -60,11 +60,9 @@ class LoanTest extends TestCase
         $this->assertEquals(0, $books[0]->fresh()->stock);
         $this->patchJson($ownerPath.'/payment', ['payment_status' => 'paid'])->assertOk()->assertJsonPath('payment_status', 'paid');
         $period = '?from='.today()->toDateString().'&to='.today()->toDateString();
-        $this->getJson('/api/reports/orders'.$period)->assertJsonPath('total', 2)->assertJsonPath('by_status.shipped', 1);
-        $this->getJson('/api/reports/borrowed-books'.$period)->assertJsonPath('copies', 2);
+        $this->getJson('/api/owner/reports/orders'.$period)->assertJsonPath('total', 2)->assertJsonPath('by_status.shipped', 1);
         $yesterday = today()->subDay()->toDateString();
-        $this->getJson("/api/reports/orders?from=$yesterday&to=$yesterday")->assertJsonPath('total', 0);
-        $this->getJson("/api/reports/borrowed-books?from=$yesterday&to=$yesterday")->assertJsonPath('copies', 0);
+        $this->getJson("/api/owner/reports/orders?from=$yesterday&to=$yesterday")->assertJsonPath('total', 0);
         $this->patchJson($ownerPath.'/status', ['status' => 'received'])->assertOk();
         Sanctum::actingAs($reader);
         $this->artisan('library:remind')->assertSuccessful();
