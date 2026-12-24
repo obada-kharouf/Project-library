@@ -14,6 +14,9 @@ Route::post('auth/register', [AuthController::class, 'register'])->middleware('t
 Route::post('auth/otp/verify', [AuthController::class, 'verify'])->middleware('throttle:10,1');
 Route::post('auth/otp/resend', [AuthController::class, 'resend'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('auth/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:10,1');
+Route::post('auth/password/verify', [AuthController::class, 'verifyResetCode'])->middleware('throttle:10,1');
+Route::post('auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 Route::get('categories', [CategoryController::class, 'index']);
 Route::get('books', [BookController::class, 'index']);
 Route::get('books/{book}', [BookController::class, 'show'])->whereNumber('book');

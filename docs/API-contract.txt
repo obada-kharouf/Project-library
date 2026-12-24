@@ -30,7 +30,7 @@ Errors
   The sections below list the errors specific to each route; 401 and 403 apply to every protected route.
 
 Rate limit
-  register, otp/verify, otp/resend and login share one limit: 10 requests per minute per IP (429).
+  register, otp/verify, otp/resend, login and the three password/* routes share one limit: 10 requests per minute per IP (429).
 
 
 2. OBJECTS
@@ -80,6 +80,7 @@ POST /auth/otp/verify                                                           
   Body: {phone, code (6 digits, as a string)}
   200 {token, user}
   The code is valid for 10 minutes. After 5 wrong attempts the account is locked until a new code is sent.
+  Only for accounts that are not verified yet: a verified account always gets 422 (a password reset code cannot be used here).
   Errors: 422 wrong or expired code, unknown phone, or already verified
           429 locked after 5 wrong attempts, or rate limit
 
@@ -94,6 +95,26 @@ POST /auth/login                                                                
   Body: {phone, password}
   200 {token, user}
   Errors: 401 wrong phone or password, 403 email not verified, 422, 429
+
+POST /auth/password/forgot                                                            P
+  Body: {email}
+  200 {message}
+  Always the same response and never debug_otp. A 6-digit code (10 minutes) is emailed only to a verified account
+  and only if the last code was sent more than 45 seconds ago; otherwise nothing is sent.
+  Errors: 422 invalid email format, 429 rate limit
+
+POST /auth/password/verify                                                            P
+  Body: {email, code (6 digits, as a string)}
+  200 {message}
+  Checks the code without consuming it. 5 wrong attempts lock it until a new code is requested.
+  Errors: 422 wrong or expired code (also for an unknown or unverified email), 429 locked or rate limit
+
+POST /auth/password/reset                                                             P
+  Body: {email, code, password, password_confirmation}
+    password        required, 6-72 characters, equal to password_confirmation
+  200 {message}. No token is returned. The code is cleared and all the user's tokens are deleted.
+  Wrong codes count toward the same limit of 5 as /auth/password/verify.
+  Errors: 422 wrong or expired code (also for an unknown or unverified email) or bad password, 429 locked or rate limit
 
 POST /auth/logout                                                                     A
   204. Deletes the current token only.

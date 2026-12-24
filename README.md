@@ -74,6 +74,16 @@ php artisan library:owner 0991000000 owner@example.com --generate
 
 البريد في التطوير لا يُرسل فعلياً (`MAIL_MAILER=log`): يظهر الرمز في `storage/logs/laravel.log`. وعندما يكون `APP_ENV=local` يعود أيضاً في الحقل `debug_otp` في ردّي التسجيل وإعادة الإرسال.
 
+## نسيت كلمة المرور
+
+ثلاث نقاط عامة (كل منها بحدّ 10 طلبات في الدقيقة):
+
+- `POST /api/auth/password/forgot` مع `{email}`: يردّ دائماً 200 برسالة واحدة. يُرسل الرمز فقط لحساب موثّق وبفارق 45 ثانية على الأقل بين الرموز. لا يعود `debug_otp` هنا في أي بيئة، ففي التطوير اقرأ الرمز من `storage/logs/laravel.log`.
+- `POST /api/auth/password/verify` مع `{email, code}`: يتحقق من الرمز دون استهلاكه.
+- `POST /api/auth/password/reset` مع `{email, code, password, password_confirmation}`: يغيّر كلمة المرور ويحذف كل رموز الدخول (tokens) دون إرجاع رمز جديد، فيسجّل المستخدم الدخول من جديد.
+
+الرمز صالح 10 دقائق، و5 محاولات خاطئة (في verify وreset معاً) تقفله حتى طلب رمز جديد. لإرسال البريد فعلياً عبر Gmail فعّل أسطر `MAIL_*` المعلّقة في `.env.example` وضع بريدك وكلمة مرور التطبيق (App Password) في `.env` فقط.
+
 ## تذكيرات مواعيد الإرجاع
 
 الأمر `library:remind` مجدول يومياً الساعة 09:00 بتوقيت UTC. لتعمل الجدولة أبقِ هذا الأمر مفتوحاً في نافذة مستقلة:

@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Auth\CheckResetCodeAction;
+use App\Actions\Auth\ForgotPasswordAction;
 use App\Actions\Auth\LoginAction;
 use App\Actions\Auth\RegisterAction;
 use App\Actions\Auth\ResendOtpAction;
+use App\Actions\Auth\ResetPasswordAction;
 use App\Actions\Auth\VerifyOtpAction;
+use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\ResendOtpRequest;
+use App\Http\Requests\Auth\ResetPasswordRequest;
 use App\Http\Requests\Auth\VerifyOtpRequest;
+use App\Http\Requests\Auth\VerifyResetCodeRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +44,27 @@ class AuthController extends Controller
     public function login(LoginRequest $request, LoginAction $action): JsonResponse
     {
         return $this->session($action($request->validated('phone'), $request->validated('password')));
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request, ForgotPasswordAction $action): JsonResponse
+    {
+        $action($request->validated('email'));
+
+        return response()->json(['message' => __('auth.password_forgot_sent')]);
+    }
+
+    public function verifyResetCode(VerifyResetCodeRequest $request, CheckResetCodeAction $action): JsonResponse
+    {
+        $action($request->validated('email'), $request->validated('code'));
+
+        return response()->json(['message' => __('auth.password_code_valid')]);
+    }
+
+    public function resetPassword(ResetPasswordRequest $request, ResetPasswordAction $action): JsonResponse
+    {
+        $action($request->validated('email'), $request->validated('code'), $request->validated('password'));
+
+        return response()->json(['message' => __('auth.password_reset_done')]);
     }
 
     public function logout(Request $request): Response
