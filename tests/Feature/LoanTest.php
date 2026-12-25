@@ -67,7 +67,7 @@ class LoanTest extends TestCase
         Sanctum::actingAs($reader);
         $this->artisan('library:remind')->assertSuccessful();
         $this->artisan('library:remind')->assertSuccessful();
-        $this->getJson('/api/notifications')->assertJsonCount(2, 'data')->assertJsonFragment(['days_remaining' => 1])->assertJsonFragment(['days_remaining' => 3]);
+        $this->getJson('/api/notifications')->assertJsonCount(4)->assertJsonFragment(['type' => 'due', 'body' => "The nearest return date in your order RF-{$order['id']} is ".today()->addDay()->toDateString().'.']);
         Sanctum::actingAs($owner);
         $line = $ownerPath.'/items/'.$order['items'][0]['id'].'/return';
         $this->postJson($line)->assertOk();

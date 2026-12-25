@@ -2,6 +2,7 @@
 
 namespace App\Actions\Orders;
 
+use App\Enums\NotificationType;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,7 @@ class MarkOrderPaidAction
             }
             $order->payment_status = PaymentStatus::Paid;
             $order->save();
+            $order->user->appNotifications()->create(['type' => NotificationType::Pay, 'data' => ['order_id' => $order->id]]);
 
             return $order->load('items', 'user');
         }, 3);

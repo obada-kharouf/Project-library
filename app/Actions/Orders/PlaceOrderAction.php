@@ -2,6 +2,8 @@
 
 namespace App\Actions\Orders;
 
+use App\Enums\NotificationType;
+use App\Enums\UserRole;
 use App\Models\Book;
 use App\Models\Order;
 use App\Models\User;
@@ -37,6 +39,12 @@ class PlaceOrderAction
                 'total' => array_sum(array_column($items, 'price')),
             ]);
             $order->items()->createMany($items);
+            foreach (User::where('role', UserRole::Owner)->get() as $owner) {
+                $owner->appNotifications()->create([
+                    'type' => NotificationType::NewOrder,
+                    'data' => ['order_id' => $order->id, 'name' => $user->name],
+                ]);
+            }
 
             return $order->load('items');
         });

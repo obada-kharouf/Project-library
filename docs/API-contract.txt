@@ -13,7 +13,7 @@ Headers
   Accept-Language: ar | en                 language of messages; ar-SY style tags work; default is APP_LOCALE (en)
 
 Data
-  Keys are snake_case. There is no "data" wrapper, except in the paginated notifications list (section 10).
+  Keys are snake_case. There is no "data" wrapper.
   IDs and prices are integers (prices in Syrian pounds). Dates are YYYY-MM-DD.
   Timestamps are ISO 8601. The server timezone is UTC, so "today" below means the UTC date.
 
@@ -242,9 +242,10 @@ POST /owner/orders/{order}/items/{item}/return                                  
 8. DUE-DATE REMINDERS
 
 The command library:remind is scheduled daily at 09:00 UTC (it runs only while "php artisan schedule:work"
-or a system scheduler is running). It records an in-app notification 3 days and 1 day before the return
-date of every shipped item that is not returned. Shipping at or after 09:00 records a matching reminder
-immediately. Each reminder is recorded once.
+or a system scheduler is running). For every "received" order with at least one unreturned item whose return
+date is at most 3 days away, it creates one "due" notification (section 10) per order per day. It continues
+every day after the date until those items are returned. Running it twice on one day adds nothing.
+Shipping does not create reminders.
 
 
 9. FAVORITES, TRENDING AND OWNER REPORT
@@ -277,22 +278,27 @@ GET /owner/reports/orders?from=&to=                                             
   Errors: 422
 
 
-10. TEMPORARY, TO BE REWORKED IN E1
+10. NOTIFICATIONS
 
-The route in this section is documented as it behaves today. Its path and shape will change, so do
-not build on it yet.
+notification
+  {id, title, body, type, read: bool, created_at}
+  title and body are written in the language of the request (Accept-Language), also for old notifications.
 
-Paginated response: 50 per page, ?page=N:
-  {current_page, data: [...], first_page_url, from, last_page, last_page_url, links, next_page_url,
-   path, per_page, prev_page_url, to, total}
-
-Notifications (temporary, to be reworked in E1)
+Types
+  welcome     to the reader, when the account is verified
+  new_order   to every owner, when an order is placed
+              (deleted for every owner when the reader cancels that order)
+  ship        to the reader, when the order becomes shipped
+  recv        to the reader, when the order becomes received
+  pay         to the reader, when the order is marked paid
+  due         to the reader, daily reminder (section 8); the text changes once the return date has passed
 
 GET /notifications                                                                    A
-  200 paginated list of the user's own rows, newest first:
-  {id, user_id, event_key, data, created_at}
-  created_at is the database format "YYYY-MM-DD HH:MM:SS" (UTC), not ISO 8601.
-  The only notification created today is the due-date reminder:
-  data = {type: "due_reminder", book_id, title, order_id, due_date, days_remaining}
-  data.due_date is the item's return date. There is no title/body text, no read flag, and there are no
-  "read" or "read-all" routes. No welcome, order, shipping or payment notifications are created.
+  200 [notification]. The user's own notifications as a plain array, newest first, no pagination.
+
+POST /notifications/{id}/read                                                         A
+  204, also when it is already read.
+  Errors: 404 unknown id, or a notification of another user
+
+POST /notifications/read-all                                                          A
+  204. Marks all the user's own notifications as read.

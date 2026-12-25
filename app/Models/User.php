@@ -60,6 +60,12 @@ class User extends Authenticatable
         return $this->belongsToMany(Book::class, 'favorites');
     }
 
+    /** In-app notifications; notifications() is already taken by the Notifiable trait. */
+    public function appNotifications()
+    {
+        return $this->hasMany(AppNotification::class);
+    }
+
     /** Generate a fresh 6-digit OTP (valid 10 minutes) and return it. */
     public function issueOtp(): string
     {

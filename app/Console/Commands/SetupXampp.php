@@ -74,7 +74,7 @@ class SetupXampp extends Command
         if ($this->call('migrate', ['--database' => 'mariadb', '--force' => true]) !== self::SUCCESS) {
             return self::FAILURE;
         }
-        foreach (['users', 'categories', 'books', 'orders', 'order_items', 'favorites', 'library_notifications', 'personal_access_tokens'] as $table) {
+        foreach (['users', 'categories', 'books', 'orders', 'order_items', 'favorites', 'notifications', 'personal_access_tokens'] as $table) {
             if (! Schema::connection('mariadb')->hasTable($table)) {
                 $this->error("Missing table: {$table}. Check the migration history.");
 

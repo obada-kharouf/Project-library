@@ -4,7 +4,6 @@ namespace App\Actions\Orders;
 
 use App\Models\Book;
 use App\Models\Order;
-use App\Support\DueReminder;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ShipOrderAction
@@ -27,9 +26,7 @@ class ShipOrderAction
         }
 
         foreach ($items as $item) {
-            $book = $books[$item->book_id];
-            $book->decrement('stock');
-            DueReminder::onShipment($item, $order->user_id, $book->title, $shippedAt);
+            $books[$item->book_id]->decrement('stock');
         }
         $order->shipped_at = $shippedAt;
     }
