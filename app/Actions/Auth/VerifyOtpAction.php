@@ -2,7 +2,9 @@
 
 namespace App\Actions\Auth;
 
+use App\Enums\NotificationType;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -29,12 +31,15 @@ class VerifyOtpAction
             throw $invalid;
         }
 
-        $user->forceFill([
-            'email_verified_at' => now(),
-            'otp_code' => null,
-            'otp_expires_at' => null,
-            'otp_attempts' => 0,
-        ])->save();
+        DB::transaction(function () use ($user) {
+            $user->forceFill([
+                'email_verified_at' => now(),
+                'otp_code' => null,
+                'otp_expires_at' => null,
+                'otp_attempts' => 0,
+            ])->save();
+            $user->appNotifications()->create(['type' => NotificationType::Welcome, 'data' => ['name' => $user->name]]);
+        });
 
         return $user;
     }

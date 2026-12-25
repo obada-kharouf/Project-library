@@ -2,21 +2,24 @@
 
 namespace Database\Seeders;
 
+use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
+use App\Models\AppNotification;
 use App\Models\Book;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
-/** Demo accounts, orders and favorites. Running it again resets only the two demo readers' orders and favorites. */
+/** Demo accounts, orders, favorites and notifications. Running it again resets only those of the two demo readers. */
 class DemoSeeder extends Seeder
 {
     private const SEASON = 'Season of Migration to the North';
@@ -39,6 +42,11 @@ class DemoSeeder extends Seeder
             $orders = Order::whereIn('user_id', [$reader1->id, $reader2->id])->get();
             OrderItem::whereIn('order_id', $orders->modelKeys())->delete();
             Order::whereKey($orders->modelKeys())->delete();
+
+            AppNotification::whereIn('user_id', [$reader1->id, $reader2->id])->delete();
+            foreach ([$reader1, $reader2] as $reader) {
+                $this->notify($reader, NotificationType::Welcome, ['name' => $reader->name], today()->subDays(60)->setTime(8, 0));
+            }
 
             $books = Book::whereHas('category', fn ($q) => $q->whereIn('key', ['science', 'novels', 'history', 'philosophy', 'children', 'biography']))
                 ->get()->keyBy('title');
@@ -141,6 +149,44 @@ class DemoSeeder extends Seeder
                 'returned_at' => $at($dates[1] ?? null, 16),
             ])->save();
         }
+
+        $this->orderNotifications($order, $user);
+    }
+
+    private function orderNotifications(Order $order, User $user): void
+    {
+        $data = ['order_id' => $order->id];
+        if ($order->shipped_at) {
+            $this->notify($user, NotificationType::Ship, $data, $order->shipped_at);
+        }
+        if ($order->received_at) {
+            $this->notify($user, NotificationType::Recv, $data, $order->received_at);
+        }
+        if ($order->payment_status === PaymentStatus::Paid) {
+            // Transfers are confirmed just before shipping, cash just after delivery.
+            $paidAt = $order->payment_method === PaymentMethod::Transfer ? $order->shipped_at->copy()->subHour() : $order->received_at->copy()->addHour();
+            $this->notify($user, NotificationType::Pay, $data, $paidAt);
+        }
+
+        // Yesterday's reminder, so library:remind can still add today's.
+        $yesterday = today()->subDay();
+        $date = $order->items()->whereNull('returned_at')->where('return_date', '<=', $yesterday->copy()->addDays(3)->toDateString())->min('return_date');
+        if ($order->received_at && $date) {
+            $day = $yesterday->toDateString();
+            $this->notify($user, NotificationType::Due, $data + ['date' => $date, 'overdue' => $date < $day], $yesterday->setTime(9, 0), "due:{$order->id}:{$day}");
+        }
+    }
+
+    /** Notifications older than a week are already read. */
+    private function notify(User $user, NotificationType $type, array $data, CarbonInterface $at, ?string $eventKey = null): void
+    {
+        $user->appNotifications()->make()->forceFill([
+            'type' => $type,
+            'data' => $data,
+            'event_key' => $eventKey,
+            'read_at' => $at->lt(today()->subWeek()) ? $at->copy()->addHours(2) : null,
+            'created_at' => $at,
+        ])->save();
     }
 
     private function favorites(Collection $books, User $user, array $titles): void

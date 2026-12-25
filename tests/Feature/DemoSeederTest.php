@@ -27,7 +27,7 @@ class DemoSeederTest extends TestCase
         $before = $snapshot();
 
         // Demo data plus the rows created above.
-        $expected = ['users' => 4, 'categories' => 7, 'books' => 31, 'orders' => 15, 'order_items' => 30, 'favorites' => 9];
+        $expected = ['users' => 4, 'categories' => 7, 'books' => 31, 'orders' => 15, 'order_items' => 30, 'favorites' => 9, 'notifications' => 34];
         foreach ([1, 2] as $run) {
             $this->seed(DemoSeeder::class);
             foreach ($expected as $table => $count) {

@@ -2,7 +2,9 @@
 
 namespace App\Actions\Orders;
 
+use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
+use App\Models\AppNotification;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +19,7 @@ class CancelOrderAction
             if ($order->status !== OrderStatus::Preparing) {
                 throw new ConflictHttpException(__('Only preparing orders can be cancelled.'));
             }
+            AppNotification::where('type', NotificationType::NewOrder)->where('data->order_id', $order->id)->delete();
             $order->items()->delete();
             $order->delete();
 

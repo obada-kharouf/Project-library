@@ -45,36 +45,38 @@ class ShipmentTest extends TestCase
         $this->returnPath = $this->path.'/items/'.$line['id'].'/return';
     }
 
-    public function test_shipment_after_the_daily_run_sends_each_due_reminder_once(): void
+    public function test_reminders_start_after_receipt_and_come_once_per_order_per_day(): void
     {
-        $this->travelTo(today()->setTime(9, 0));
-        $this->artisan('library:remind')->assertSuccessful();
-        $this->travel(1)->hours();
+        $this->travelTo(today()->setTime(10, 0));
         Sanctum::actingAs($this->owner);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
-        $this->assertDatabaseCount('library_notifications', 2);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertUnprocessable();
         $this->artisan('library:remind')->assertSuccessful();
-        Sanctum::actingAs($this->reader);
-        $this->getJson('/api/notifications')->assertJsonCount(2, 'data')
-            ->assertJsonFragment(['days_remaining' => 1, 'title' => 'Sound'])
-            ->assertJsonFragment(['days_remaining' => 3, 'title' => 'Light']);
+        $this->assertSame([], $this->dueData());
+        $this->patchJson($this->path.'/status', ['status' => 'received'])->assertOk();
+        $this->artisan('library:remind')->assertSuccessful();
+        $this->artisan('library:remind')->assertSuccessful();
+        $sound = today()->addDay()->toDateString();
+        $this->assertSame([[$sound, false]], $this->dueData());
         $this->travel(2)->days();
         $this->artisan('library:remind')->assertSuccessful();
-        $this->getJson('/api/notifications')->assertJsonCount(3, 'data')
-            ->assertJsonPath('data.0.data.days_remaining', 1)->assertJsonPath('data.0.data.title', 'Light');
+        $this->assertSame([[$sound, false], [$sound, true]], $this->dueData());
     }
 
-    public function test_early_shipment_waits_for_schedule_and_skips_returns(): void
+    public function test_reminder_skips_returned_items(): void
     {
         Sanctum::actingAs($this->owner);
         $this->patchJson($this->path.'/status', ['status' => 'shipped'])->assertOk();
-        $this->assertDatabaseCount('library_notifications', 0);
         $this->patchJson($this->path.'/status', ['status' => 'received'])->assertOk();
         $this->postJson($this->returnPath)->assertOk();
-        $this->travelTo(today()->setTime(9, 0));
         $this->artisan('library:remind')->assertSuccessful();
-        Sanctum::actingAs($this->reader);
-        $this->getJson('/api/notifications')->assertJsonCount(1, 'data')->assertJsonPath('data.0.data.title', 'Light');
+        $this->assertSame([[today()->addDays(3)->toDateString(), false]], $this->dueData());
+    }
+
+    /** [date, overdue] of the reader's due notifications, oldest first. */
+    private function dueData(): array
+    {
+        return $this->reader->appNotifications()->where('type', 'due')->orderBy('id')->get()
+            ->map(fn ($n) => [$n->data['date'], $n->data['overdue']])->all();
     }
 }

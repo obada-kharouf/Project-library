@@ -2,6 +2,7 @@
 
 namespace App\Actions\Orders;
 
+use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,10 @@ class UpdateOrderStatusAction
             }
             $order->status = $target;
             $order->save();
+            $order->user->appNotifications()->create([
+                'type' => $target === OrderStatus::Shipped ? NotificationType::Ship : NotificationType::Recv,
+                'data' => ['order_id' => $order->id],
+            ]);
 
             return $order->load('items', 'user');
         }, 3);

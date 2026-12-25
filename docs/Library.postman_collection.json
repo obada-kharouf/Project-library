@@ -30,6 +30,11 @@
   ],
   "variable": [
     {
+      "key": "notificationId",
+      "value": "1",
+      "type": "string"
+    },
+    {
       "key": "baseUrl",
       "value": "http://127.0.0.1:8000/api",
       "type": "string"
@@ -1512,7 +1517,7 @@
       ]
     },
     {
-      "name": "Extras (notifications: temporary, to be reworked in E1)",
+      "name": "Extras",
       "item": [
         {
           "name": "Add favorite",
@@ -1654,7 +1659,62 @@
                 "notifications"
               ]
             },
-            "description": "Temporary, to be reworked in E1. Paginated raw rows."
+            "description": "Any logged-in user. 200 plain array of the user's own notifications, newest first: {id, title, body, type, read, created_at}. title and body follow Accept-Language."
+          }
+        },
+        {
+          "name": "Mark notification read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            },
+            "description": "Any logged-in user. 204, also when already read. 404 for an unknown id or another user's notification. Set notificationId from the Notifications list."
+          }
+        },
+        {
+          "name": "Mark all notifications read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Any logged-in user. 204."
           }
         }
       ]

@@ -4,8 +4,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\FavoriteController;
-use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\MeController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Owner;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentInfoController;
@@ -24,7 +24,9 @@ Route::get('books', [BookController::class, 'index']);
 Route::get('books/{book}', [BookController::class, 'show'])->whereNumber('book');
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('payment-info', PaymentInfoController::class);
-    Route::get('notifications', [LibraryController::class, 'notifications']);
+    Route::get('notifications', [NotificationController::class, 'index']);
+    Route::post('notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->whereNumber('id');
     Route::middleware('role:reader')->group(function () {
         Route::get('orders', [OrderController::class, 'index']);
         Route::post('orders', [OrderController::class, 'store']);
